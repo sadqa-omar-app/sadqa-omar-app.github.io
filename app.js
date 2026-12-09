@@ -408,6 +408,7 @@ const Views = {
             <div class="tiles">
                 ${tiles.map(([h, i, t, s]) => `<button class="tile" onclick="location.hash='${h}'"><span class="ti">${i}</span><span class="tt">${t}</span><span class="ts">${s}</span></button>`).join('')}
             </div>
+            <button class="share-card" onclick="ShareApp.go()"><span class="sh-i">📤</span><span class="sh-t">شارك التطبيق مع أصحابك<small>بتبعت لهم لينك فقط، مش ملف</small></span></button>
             ${Views.dlCard()}
             <div class="credit">المواقيت محسوبة على جهازك بطريقة الهيئة المصرية العامة للمساحة لإحداثيات القاهرة.<br>التاريخ الهجري وفق تقويم أم القرى وقد يختلف يومًا عن الإعلان الرسمي.<br>صورة الكعبة: panoramio، رخصة CC BY 3.0، عبر ويكيميديا كومنز.</div>
         </div>` + Player.bar();
@@ -999,6 +1000,17 @@ const Series = {
     doOpen(n) { if (SeriesState.open()) { location.hash = '#/seerah/' + n; render(); } },
 };
 window.Series = Series;
+const ShareApp = {
+    URL: 'https://sadqa-omar-app.github.io/',
+    async go() {
+        const data = { title: 'صدقة يومية', text: 'تطبيق صدقة يومية: مواقيت الصلاة والأذكار والمصحف والسور الصوتية، بيشتغل بدون نت. افتح اللينك:', url: this.URL };
+        try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+        try { await navigator.clipboard.writeText(data.text + ' ' + this.URL); this.toast('اتنسخ اللينك، الصقه في أي رسالة'); return; } catch (e) {}
+        window.prompt('انسخ اللينك وابعته:', this.URL);
+    },
+    toast(t) { const d = document.createElement('div'); d.className = 'share-toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); },
+};
+window.ShareApp = ShareApp;
 window.SeerahState = SeerahState;
 
 const GardenState = {

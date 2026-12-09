@@ -560,3 +560,8 @@ a.mini-btn { display: inline-block; text-decoration: none; }
 .sg-text { font-size:1.8rem; font-weight:800; color:var(--gold2); }
 .series-go { display:block; margin:8px auto; min-width:140px; }
 .series-go[disabled] { opacity:.4; }
+.share-card { display:flex; align-items:center; gap:12px; width:100%; margin:12px 0; padding:14px 16px; border-radius:16px; border:1px solid var(--gold); background:linear-gradient(135deg,#1c3326,#14251c); color:var(--ink); text-align:right; font:inherit; -webkit-tap-highlight-color:transparent; }
+.share-card .sh-i { font-size:1.6rem; }
+.share-card .sh-t { font-size:1.1rem; font-weight:800; color:var(--gold2); display:flex; flex-direction:column; }
+.share-card small { font-size:.8rem; font-weight:500; color:var(--muted); margin-top:2px; }
+.share-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#14251c; color:var(--gold2); border:1px solid var(--gold); padding:10px 16px; border-radius:12px; z-index:99; font-weight:700; }
