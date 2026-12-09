@@ -1,6 +1,6 @@
 'use strict';
 /* صدقة يومية — service worker */
-const VERSION = 'sadqa-v1.1.30';
+const VERSION = 'sadqa-v1.1.31';
 const SHELL = 'sadqa-shell-' + VERSION;
 const RUNTIME = 'sadqa-data-v1';
 const AUDIO = 'hasanat-audio-v1';
@@ -34,6 +34,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
     if (e.request.method !== 'GET') return;
+    if (url.pathname.endsWith('/manifest.webmanifest')) return; // always straight to network: installed-app icon/name updates read it fresh
     if (url.search.includes('dl=1')) return; // explicit downloads go to network (app queue handles caching)
     if (url.origin === location.origin && url.pathname.startsWith('/audio/')) {
         // playback is cache-only: zero data after download
