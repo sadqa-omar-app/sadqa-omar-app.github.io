@@ -565,3 +565,12 @@ a.mini-btn { display: inline-block; text-decoration: none; }
 .share-card .sh-t { font-size:1.1rem; font-weight:800; color:var(--gold2); display:flex; flex-direction:column; }
 .share-card small { font-size:.8rem; font-weight:500; color:var(--muted); margin-top:2px; }
 .share-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#14251c; color:var(--gold2); border:1px solid var(--gold); padding:10px 16px; border-radius:12px; z-index:99; font-weight:700; }
+
+/* الأدعية المأثورة */
+.dua-search { width:100%; box-sizing:border-box; margin:12px 0 4px; padding:11px 14px; border-radius:12px; border:1px solid #2c4433; background:#0f1c15; color:var(--gold2); font-family:inherit; font-size:.95rem; }
+.dua-search::placeholder { color:var(--muted); }
+.dua-card { border:1px solid #26392d; border-radius:14px; padding:12px 14px; margin-top:10px; background:rgb(21 36 27 / .6); }
+.dua-n { display:inline-block; min-width:24px; text-align:center; font-size:.75rem; font-weight:700; color:#0d1712; background:var(--gold); border-radius:8px; padding:2px 6px; margin-bottom:6px; }
+.dua-t { margin:0 0 6px; font-size:.98rem; color:var(--gold); }
+.dua-x { margin:0; font-family:'Amiri Quran', serif; font-size:1.12rem; line-height:2.1; color:#ece7da; }
+.dua-s { margin:8px 0 0; font-size:.74rem; color:var(--muted); line-height:1.6; }

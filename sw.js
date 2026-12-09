@@ -1,6 +1,6 @@
 'use strict';
 /* صدقة يومية — service worker */
-const VERSION = 'sadqa-v1.1.35';
+const VERSION = 'sadqa-v1.1.36';
 const SHELL = 'sadqa-shell-' + VERSION;
 const RUNTIME = 'sadqa-data-v1';
 const AUDIO = 'hasanat-audio-v1';
@@ -8,7 +8,7 @@ const PRECACHE = [
     './', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest',
     'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/kaaba-header.jpg',
     'fonts/AmiriQuran.ttf',
-    'data/adhkar.json', 'data/nawawi.json', 'data/asma.json', 'data/moods.json', 'data/garden.json', 'data/secrets.json', 'data/ramadan.json', 'data/stories.json'
+    'data/adhkar.json', 'data/nawawi.json', 'data/asma.json', 'data/moods.json', 'data/garden.json', 'data/secrets.json', 'data/ramadan.json', 'data/stories.json', 'data/duas.json'
 ];
 // ?v= + no-store busts any older SW's cache-first handler and the HTTP cache; stored under bare keys
 const precache = async () => {

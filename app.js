@@ -14,9 +14,9 @@ const store = {
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
-const DATA = { quran: null, adhkar: null, nawawi: null, asma: null, tafsir: null, tajweed: null, ramadan: null, moods: null, garden: null, secrets: null, stories: null, seerah: null, sahaba: null };
+const DATA = { quran: null, adhkar: null, nawawi: null, asma: null, tafsir: null, tajweed: null, ramadan: null, moods: null, garden: null, secrets: null, stories: null, duas: null, seerah: null, sahaba: null };
 async function loadCore() {
-    const names = ['adhkar', 'nawawi', 'asma', 'ramadan', 'moods', 'garden', 'secrets', 'stories'];
+    const names = ['adhkar', 'nawawi', 'asma', 'ramadan', 'moods', 'garden', 'secrets', 'stories', 'duas'];
     const res = await Promise.all(names.map((n) => fetch('data/' + n + '.json').then((r) => r.json())));
     names.forEach((n, i) => { DATA[n] = res[i]; });
 }
@@ -376,6 +376,7 @@ const Views = {
             ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
             ['#/challenge', '🎯', 'تحدي اليوم', '٣٠٠ ذكر + صلوات'],
             ['#/secrets', '🤫', 'تحديات الخفاء', 'عمل بينك وبين ربك'],
+            ['#/duas', '🤲', 'الأدعية المأثورة', '٣٠ دعاء لكل موقف'],
             ['#/calendar', '🗓️', 'التقويم', 'الهجري والميلادي'],
             ['#/adhkar/morning', '🌅', 'أذكار الصباح', 'من الفجر للعصر'],
             ['#/adhkar/evening', '🌇', 'أذكار المساء', 'من العصر للفجر'],
@@ -446,6 +447,26 @@ const Views = {
                 <button class="mini-btn" onclick="location.hash='#/audio'">المكتبة الصوتية</button>
             </div>
         </div>`;
+    },
+
+    duas() {
+        const D = DATA.duas || [];
+        const q = (Views._duaQ || '').trim();
+        const list = D.filter((d) => !q || d.t.includes(q) || d.x.includes(q));
+        return `<div class="app">${topbar('الأدعية المأثورة')}<div class="view"><div class="panel">
+            <h2 class="h2">🤲 الأدعية المأثورة</h2>
+            <p class="note">${ar(D.length)} دعاء من الكتاب والسنة، لكل موقف دعاء، مع مصدره.</p>
+            <input class="dua-search" id="dua-search" type="search" placeholder="ابحث عن موقف أو كلمة…" value="${esc(q)}" oninput="Views._duaQ = this.value; Views.duaFilter()">
+            <div id="dua-list">${Views.duaCards(list)}</div>
+        </div></div></div>`;
+    },
+    duaCards(list) {
+        return list.map((d, i) => `<div class="dua-card"><div class="dua-n">${ar(DATA.duas.indexOf(d) + 1)}</div><h3 class="dua-t">${esc(d.t)}</h3><p class="dua-x">${esc(d.x)}</p><p class="dua-s">${esc(d.s)}</p></div>`).join('') || '<p class="note">مفيش نتيجة.</p>';
+    },
+    duaFilter() {
+        const q = (Views._duaQ || '').trim();
+        const list = (DATA.duas || []).filter((d) => !q || d.t.includes(q) || d.x.includes(q));
+        const el = document.getElementById('dua-list'); if (el) el.innerHTML = Views.duaCards(list);
     },
 
     calendar(now) {
@@ -1173,6 +1194,7 @@ function render() {
     switch (v) {
         case '': html = Views.home(now); break;
         case 'calendar': html = Views.calendar(now); break;
+        case 'duas': html = Views.duas(); break;
         case 'adhkar': html = Views.adhkar(now, arg === 'evening' ? 'evening' : 'morning'); break;
         case 'ruqyah': html = Views.ruqyah(); break;
         case 'mushaf': html = DATA.tajweed ? Views.mushaf(now) : Views.loading(); break;
