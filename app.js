@@ -246,7 +246,7 @@ const Player = {
         if ('mediaSession' in navigator) {
             try {
                 navigator.mediaSession.metadata = new MediaMetadata({
-                    title: surahTitle(n), artist: RECITER, album: 'صدقة ع.',
+                    title: surahTitle(n), artist: RECITER, album: 'صدقة يومية',
                     artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
                 });
                 navigator.mediaSession.setActionHandler('play', () => this.audio.play());
@@ -264,7 +264,7 @@ const Player = {
         this.audio.play().catch(() => {});
         if ('mediaSession' in navigator) {
             try {
-                navigator.mediaSession.metadata = new MediaMetadata({ title, artist: this.currentArtist, album: 'صدقة ع.', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+                navigator.mediaSession.metadata = new MediaMetadata({ title, artist: this.currentArtist, album: 'صدقة يومية', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
                 navigator.mediaSession.setActionHandler('play', () => this.audio.play());
                 navigator.mediaSession.setActionHandler('pause', () => this.audio.pause());
                 navigator.mediaSession.setActionHandler('previoustrack', null);
@@ -386,7 +386,7 @@ const Views = {
             <div class="hero">
                 <img src="icons/kaaba-header.jpg" alt="الكعبة المشرفة ليلًا">
                 <div class="hero-overlay">
-                    <span class="hero-appname">صدقة ع.</span>
+                    <span class="hero-appname">صدقة يومية</span>
                     <span class="hero-hijri">${esc(hijriFmt.format(now))}</span>
                     <span class="hero-greg">${esc(gregFmt.format(now))}</span>
                     <span class="hero-clock" id="hero-clock" dir="ltr">${esc(clockFmt.format(now))}</span>

@@ -1,6 +1,6 @@
 'use strict';
-/* صدقة ع. — service worker */
-const VERSION = 'sadqa-v1.1.19';
+/* صدقة يومية — service worker */
+const VERSION = 'sadqa-v1.1.20';
 const SHELL = 'sadqa-shell-' + VERSION;
 const RUNTIME = 'sadqa-data-v1';
 const AUDIO = 'hasanat-audio-v1';
