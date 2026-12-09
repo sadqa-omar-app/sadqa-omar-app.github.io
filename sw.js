@@ -1,0 +1,63 @@
+'use strict';
+/* صدقة لأخوكم عمر — service worker */
+const VERSION = 'sadqa-v1.1.17';
+const SHELL = 'sadqa-shell-' + VERSION;
+const RUNTIME = 'sadqa-data-v1';
+const AUDIO = 'hasanat-audio-v1';
+const PRECACHE = [
+    './', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest',
+    'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/kaaba-header.jpg',
+    'fonts/AmiriQuran.ttf',
+    'data/adhkar.json', 'data/nawawi.json', 'data/asma.json', 'data/moods.json', 'data/garden.json', 'data/secrets.json', 'data/ramadan.json'
+];
+// ?v= + no-store busts any older SW's cache-first handler and the HTTP cache; stored under bare keys
+const precache = async () => {
+    const c = await caches.open(SHELL);
+    await Promise.all(PRECACHE.map(async (u) => {
+        try {
+            const r = await fetch(new Request(u + '?v=' + VERSION, { cache: 'no-store' }));
+            if (r && r.ok) await c.put(u, r);
+        } catch (_) {}
+    }));
+};
+self.addEventListener('install', (e) => {
+    e.waitUntil(precache().then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+    e.waitUntil(
+        caches.keys()
+            .then((keys) => Promise.all(keys.filter((k) => k.startsWith('sadqa-shell-') && k !== SHELL).map((k) => caches.delete(k))))
+            .then(() => precache())
+            .then(() => self.clients.claim())
+    );
+});
+self.addEventListener('fetch', (e) => {
+    const url = new URL(e.request.url);
+    if (e.request.method !== 'GET') return;
+    if (url.search.includes('dl=1')) return; // explicit downloads go to network (app queue handles caching)
+    if (url.origin === location.origin && url.pathname.startsWith('/audio/')) {
+        // playback is cache-only: zero data after download
+        e.respondWith(caches.open(AUDIO).then((c) => c.match(url.pathname.slice(1))).then((r) => r || new Response('', { status: 404 })));
+        return;
+    }
+    if (url.origin === location.origin && url.pathname.startsWith('/data/')) {
+        // big content JSONs: cache-first, fetch+cache on miss
+        e.respondWith(
+            caches.match(e.request).then((hit) => hit || fetch(e.request).then((resp) => {
+                if (resp.ok) { const cl = resp.clone(); caches.open(RUNTIME).then((c) => c.put(e.request, cl)); }
+                return resp;
+            }))
+        );
+        return;
+    }
+    if (url.origin === location.origin) {
+        // shell: cache-first so a fully-preloaded device uses ZERO data; updates land via VERSION bump + ?v= precache
+        const pathKey = url.pathname === '/' ? './' : url.pathname.replace(/^\//, '');
+        e.respondWith(
+            caches.match(e.request)
+                .then((hit) => hit || caches.match(pathKey))
+                .then((hit) => hit || fetch(e.request))
+        );
+        return;
+    }
+});

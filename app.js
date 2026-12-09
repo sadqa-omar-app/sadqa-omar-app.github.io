@@ -1,0 +1,1173 @@
+'use strict';
+/* ============ الحسنات — PWA ============ */
+
+/* ---------- helpers ---------- */
+const AR_D = '٠١٢٣٤٥٦٧٨٩';
+const ar = (v) => String(v).replace(/[0-9]/g, (d) => AR_D[+d]);
+const pad2 = (n) => String(n).padStart(2, '0');
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const $ = (sel) => document.querySelector(sel);
+const root = document.getElementById('root');
+
+const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+const DATA = { quran: null, adhkar: null, nawawi: null, asma: null, tafsir: null, tajweed: null, ramadan: null, moods: null, garden: null, secrets: null, seerah: null, sahaba: null };
+async function loadCore() {
+    const names = ['adhkar', 'nawawi', 'asma', 'ramadan', 'moods', 'garden', 'secrets'];
+    const res = await Promise.all(names.map((n) => fetch('data/' + n + '.json').then((r) => r.json())));
+    names.forEach((n, i) => { DATA[n] = res[i]; });
+}
+// bump a version when that file's content changes so cached devices re-download just that file
+const DATA_V = { quran: '', tafsir: '', 'tajweed-pages': '', seerah: '8', sahaba: '6' };
+async function loadBig() {
+    const names = ['quran', 'tafsir', 'tajweed-pages', 'seerah', 'sahaba'];
+    const res = await Promise.all(names.map((n) => fetch('data/' + n + '.json' + (DATA_V[n] ? '?v=' + DATA_V[n] : '')).then((r) => r.json())));
+    DATA.quran = res[0]; DATA.tafsir = res[1]; DATA.tajweed = res[2]; DATA.seerah = res[3]; DATA.sahaba = res[4];
+    render();
+}
+
+/* ---------- prayer times (Egyptian General Authority of Survey) ---------- */
+const LAT = 30.0444, LNG = 31.2357;
+const RAD = Math.PI / 180;
+const fixA = (a) => ((a % 360) + 360) % 360;
+const fixH = (h) => ((h % 24) + 24) % 24;
+function julian(y, m, d) {
+    if (m <= 2) { y -= 1; m += 12; }
+    const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+    return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+}
+function sunPos(jd) {
+    const D = jd - 2451545;
+    const g = fixA(357.529 + 0.98560028 * D) * RAD;
+    const q = fixA(280.459 + 0.98564736 * D);
+    const L = fixA(q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD;
+    const e = (23.439 - 0.00000036 * D) * RAD;
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) / RAD / 15;
+    return { eqt: q / 15 - fixH(ra), decl: Math.asin(Math.sin(e) * Math.sin(L)) / RAD };
+}
+function angleTime(angle, jd, morning) {
+    const { eqt, decl } = sunPos(jd);
+    const noon = fixH(12 - eqt);
+    const cosT = (-Math.sin(angle * RAD) - Math.sin(decl * RAD) * Math.sin(LAT * RAD)) / (Math.cos(decl * RAD) * Math.cos(LAT * RAD));
+    const T = Math.acos(Math.min(1, Math.max(-1, cosT))) / RAD / 15;
+    return noon + (morning ? -T : T);
+}
+function prayerTimes(date) {
+    const jd = julian(date.getFullYear(), date.getMonth() + 1, date.getDate()) - LNG / 360;
+    const { eqt, decl } = sunPos(jd);
+    const noon = fixH(12 - eqt);
+    const asrAngle = -Math.atan(1 / (1 + Math.tan(Math.abs(LAT - decl) * RAD))) / RAD;
+    const toDate = (h) => {
+        const local = h + (-date.getTimezoneOffset() / 60) - LNG / 15;
+        return new Date(new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() + local * 3600000);
+    };
+    return {
+        fajr: toDate(angleTime(19.5, jd, true)), sunrise: toDate(angleTime(0.833, jd, true)),
+        dhuhr: toDate(noon), asr: toDate(angleTime(asrAngle, jd, false)),
+        maghrib: toDate(angleTime(0.833, jd, false)), isha: toDate(angleTime(17.5, jd, false)),
+    };
+}
+const PRAYERS = [
+    { key: 'fajr', name: 'الفجر' }, { key: 'sunrise', name: 'الشروق' }, { key: 'dhuhr', name: 'الظهر' },
+    { key: 'asr', name: 'العصر' }, { key: 'maghrib', name: 'المغرب' }, { key: 'isha', name: 'العشاء' },
+];
+function nextPrayer(now, times) {
+    for (const p of PRAYERS) if (p.key !== 'sunrise' && times[p.key] > now) return { name: p.name, at: times[p.key] };
+    const tmr = prayerTimes(new Date(now.getTime() + 86400000));
+    return { name: 'الفجر', at: tmr.fajr };
+}
+const timeFmt = new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit', hour12: true });
+const hijriFmt = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const hijriMonthFmt = new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' });
+const hijriNumFmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' });
+const gregFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const clockFmt = new Intl.DateTimeFormat('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+function hijriParts(d) {
+    const parts = {};
+    for (const p of hijriNumFmt.formatToParts(d)) parts[p.type] = p.value;
+    return { day: +parts.day, month: +parts.month, year: +parts.year };
+}
+const WEEKDAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+const QIBLA_BEARING = (() => {
+    const la1 = LAT * RAD, la2 = 21.4225 * RAD, dl = (39.8262 - LNG) * RAD;
+    const th = Math.atan2(Math.sin(dl), Math.cos(la1) * Math.tan(la2) - Math.sin(la1) * Math.cos(dl));
+    return (th / RAD + 360) % 360;
+})();
+
+/* ---------- audio catalogue ---------- */
+const RECITER = 'محمد صديق المنشاوي';
+const AUDIO_SURAHS = [
+    { n: 2, ayahs: 286, bytes: 49300048 }, { n: 3, ayahs: 200, bytes: 31244366 },
+    { n: 4, ayahs: 176, bytes: 31019138 }, { n: 9, ayahs: 129, bytes: 19493340 },
+    { n: 12, ayahs: 111, bytes: 16207080 }, { n: 17, ayahs: 111, bytes: 11523065 },
+    { n: 18, ayahs: 110, bytes: 12614722 }, { n: 19, ayahs: 98, bytes: 7592001 },
+    { n: 20, ayahs: 135, bytes: 9760583 }, { n: 28, ayahs: 88, bytes: 10647860 },
+    { n: 36, ayahs: 83, bytes: 5716672 }, { n: 47, ayahs: 38, bytes: 3873316 },
+    { n: 48, ayahs: 29, bytes: 4338974 }, { n: 50, ayahs: 45, bytes: 2674761 },
+    { n: 55, ayahs: 78, bytes: 3193402 }, { n: 67, ayahs: 30, bytes: 2499849 },
+];
+const TOTAL_AUDIO = AUDIO_SURAHS.reduce((s, x) => s + x.bytes, 0);
+const mb = (b) => (b / 1e6).toFixed(1).replace(/\.0$/, '');
+const surahName = (n) => (DATA.quran && DATA.quran.surahNames[n]) || 'سورة ' + n;
+const surahTitle = (n) => { const s = surahName(n); return /^سُورَة/.test(s) ? s : 'سورة ' + s; };
+
+/* ---------- audio engine ---------- */
+const AudioLib = {
+    cache: null, pumping: false,
+    state: store.get('hasanat.audio.v2', { parts: {}, finished: {}, paused: false }),
+    save() { store.set('hasanat.audio.v2', this.state); },
+    async open() { if (!this.cache) this.cache = await caches.open('hasanat-audio-v1'); return this.cache; },
+    doneBytes() {
+        let t = 0;
+        for (const s of AUDIO_SURAHS) {
+            if (this.state.finished[s.n]) t += s.bytes;
+            else t += (this.state.parts[s.n] || []).reduce((a, b) => a + b, 0);
+        }
+        return t;
+    },
+    allDone() { return AUDIO_SURAHS.every((s) => this.state.finished[s.n]); },
+    async pump() {
+        if (this.pumping || this.state.paused || !navigator.onLine) return;
+        this.pumping = true;
+        try {
+            await this.open();
+            for (const s of AUDIO_SURAHS) {
+                if (this.state.paused || !navigator.onLine) break;
+                if (this.state.finished[s.n]) continue;
+                await this.downloadSurah(s);
+            }
+            for (const f of EXTRA_AUDIO) {
+                if (this.state.paused || !navigator.onLine) break;
+                const hit = await this.cache.match(f);
+                if (hit) continue;
+                const resp = await fetch(f + '?dl=1');
+                if (!resp.ok) continue;
+                const buf = await resp.arrayBuffer();
+                await this.cache.put(f, new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } }));
+                if (f.startsWith('audio/mood')) { const k = ['distracted','anxious','grateful','sad','passionless'][parseInt(f.slice(10, 11), 10) - 1]; if (k) { MoodAudio.have[k] = true; MoodAudio.save(); } }
+                if (f.startsWith('audio/n')) { const nn = parseInt(f.slice(8, -4), 10); NasheedLib.state.done[nn] = true; NasheedLib.save(); }
+            }
+        } catch (e) { console.warn('pump stopped', e); }
+        this.pumping = false;
+        patchDl();
+    },
+    async downloadSurah(s) {
+        const PART = 4 * 1024 * 1024;
+        const parts = this.state.parts[s.n] || (this.state.parts[s.n] = []);
+        let done = parts.reduce((a, b) => a + b, 0);
+        const url = 'audio/' + String(s.n).padStart(3, '0') + '.mp3';
+        while (done < s.bytes) {
+            if (this.state.paused || !navigator.onLine) { this.save(); return; }
+            const end = Math.min(done + PART, s.bytes) - 1;
+            let resp = await fetch(url + '?dl=1', { headers: { Range: 'bytes=' + done + '-' + end } });
+            if (resp.status === 200 && done > 0) {
+                // server ignored Range: restart this surah cleanly
+                for (let i = 0; i < parts.length; i++) await this.cache.delete(url + '.part' + i);
+                parts.length = 0; done = 0; this.save();
+                resp = await fetch(url + '?dl=1', { headers: { Range: 'bytes=0-' + (Math.min(PART, s.bytes) - 1) } });
+            }
+            if (!resp.ok && resp.status !== 206) throw new Error('HTTP ' + resp.status);
+            const buf = await resp.arrayBuffer();
+            if (buf.byteLength === 0) break;
+            await this.cache.put(url + '.part' + parts.length, new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } }));
+            parts.push(buf.byteLength);
+            done += buf.byteLength;
+            this.save(); patchDl();
+            if (buf.byteLength < 1024 * 1024 && done < s.bytes) break; // unexpected short read
+        }
+        if (done >= s.bytes) {
+            const blobs = [];
+            for (let i = 0; i < parts.length; i++) {
+                const r = await this.cache.match(url + '.part' + i);
+                blobs.push(await r.blob());
+            }
+            await this.cache.put(url, new Response(new Blob(blobs, { type: 'audio/mpeg' }), { headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(s.bytes) } }));
+            for (let i = 0; i < parts.length; i++) await this.cache.delete(url + '.part' + i);
+            delete this.state.parts[s.n];
+            this.state.finished[s.n] = true;
+            this.save(); patchDl();
+        }
+    },
+    togglePause() { this.state.paused = !this.state.paused; this.save(); if (!this.state.paused) this.pump(); render(); },
+};
+
+const EXTRA_AUDIO = ['audio/mood1.mp3', 'audio/mood2.mp3', 'audio/mood3.mp3', 'audio/mood4.mp3', 'audio/mood5.mp3', 'audio/sfx-page.mp3', 'audio/sfx-wind.mp3', 'audio/n1.mp3', 'audio/n2.mp3', 'audio/n3.mp3', 'audio/n4.mp3', 'audio/n5.mp3', 'audio/n6.mp3', 'audio/n7.mp3', 'audio/n8.mp3', 'audio/n9.mp3', 'audio/n10.mp3', 'audio/n11.mp3', 'audio/n12.mp3', 'audio/n13.mp3', 'audio/n14.mp3', 'audio/n15.mp3'];
+const NASHEEDS = [
+    { n: 1, title: 'نشيد رمضان ١', note: 'The_Mountain · Pixabay', bytes: 861039 },
+    { n: 2, title: 'نشيد رمضان ٢', note: 'The_Mountain · Pixabay', bytes: 1166777 },
+    { n: 3, title: 'نشيد رمضان ٣', note: 'The_Mountain · Pixabay', bytes: 919345 },
+    { n: 4, title: 'نشيد رمضان ٤', note: 'prettyjohn1 · Pixabay', bytes: 835962 },
+    { n: 5, title: 'نشيد رمضان ٥', note: 'prettyjohn1 · Pixabay', bytes: 1067720 },
+    { n: 6, title: 'خلفية نشيد إسلامي', note: 'SufiSama99 · Pixabay', bytes: 3134637 },
+    { n: 7, title: 'نشيد رمضان (نسخة عربية)', note: 'eusisaku · Pixabay', bytes: 1564461 },
+    { n: 8, title: 'فرح (أصوات فقط)', note: 'Fajr John · Pixabay', bytes: 2305715 },
+    { n: 9, title: 'خلفية إسلامية - النهاية', note: 'NoCopyrightSound633 · Pixabay', bytes: 1520788 },
+    { n: 10, title: 'نشيد اللهم', note: 'u_pkclomjzq7 · Pixabay', bytes: 1919085 },
+    { n: 11, title: 'صلاة على النبي', note: 'ejah_music · Pixabay', bytes: 1267821 },
+    { n: 12, title: 'نشيد', note: 'abdul2025 · Pixabay', bytes: 1286445 },
+    { n: 13, title: 'حبيبُ قلبي', note: 'bineleyas · Pixabay', bytes: 2085741 },
+    { n: 14, title: 'عيد مبارك - أصداء روحانية', note: 'NoCopyrightSound633 · Pixabay', bytes: 1472305 },
+    { n: 15, title: 'خلفية نشيد ٣٧', note: 'I_read_quran · Pixabay', bytes: 733562 },
+];
+const nasheedFile = (n) => 'audio/n' + n + '.mp3';
+const NasheedLib = {
+    state: store.get('hasanat.nasheed.v1', { done: {} }),
+    save() { store.set('hasanat.nasheed.v1', this.state); },
+    async open() { this.cache = this.cache || await caches.open('hasanat-audio-v1'); },
+    async have(n) { await this.open(); return !!(await this.cache.match(nasheedFile(n))); },
+    async downloadOne(n) {
+        if (!navigator.onLine) return;
+        await this.open();
+        const resp = await fetch(nasheedFile(n) + '?dl=1');
+        if (!resp.ok) return;
+        const buf = await resp.arrayBuffer();
+        await this.cache.put(nasheedFile(n), new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } }));
+        this.state.done[n] = buf.byteLength; this.save(); patchDl();
+    },
+};
+
+const Player = {
+    audio: new Audio(), current: null,
+    init() {
+        this.audio.addEventListener('timeupdate', () => this.updateSeek());
+        this.audio.addEventListener('ended', () => this.next());
+        this.audio.addEventListener('play', () => this.syncUI());
+        this.audio.addEventListener('pause', () => this.syncUI());
+    },
+    play(n) {
+        if (!AudioLib.state.finished[n]) return;
+        const s = AUDIO_SURAHS.find((x) => x.n === n);
+        this.current = n; this.currentTitle = surahTitle(n); this.currentArtist = RECITER;
+        this.audio.src = 'audio/' + String(n).padStart(3, '0') + '.mp3';
+        this.audio.play().catch(() => {});
+        if ('mediaSession' in navigator) {
+            try {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: surahTitle(n), artist: RECITER, album: 'صدقة لأخوكم عمر',
+                    artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
+                });
+                navigator.mediaSession.setActionHandler('play', () => this.audio.play());
+                navigator.mediaSession.setActionHandler('pause', () => this.audio.pause());
+                navigator.mediaSession.setActionHandler('previoustrack', () => this.prev());
+                navigator.mediaSession.setActionHandler('nexttrack', () => this.next());
+            } catch {}
+        }
+        this.syncUI();
+        render();
+    },
+    playFile(url, title, artist) {
+        this.current = 'file'; this.currentTitle = title; this.currentArtist = artist || 'نشيد';
+        this.audio.src = url;
+        this.audio.play().catch(() => {});
+        if ('mediaSession' in navigator) {
+            try {
+                navigator.mediaSession.metadata = new MediaMetadata({ title, artist: this.currentArtist, album: 'صدقة لأخوكم عمر', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+                navigator.mediaSession.setActionHandler('play', () => this.audio.play());
+                navigator.mediaSession.setActionHandler('pause', () => this.audio.pause());
+                navigator.mediaSession.setActionHandler('previoustrack', null);
+                navigator.mediaSession.setActionHandler('nexttrack', null);
+            } catch {}
+        }
+        this.syncUI();
+        render();
+    },
+    toggle() {
+        if (this.current === 'file') { if (this.audio.paused) this.audio.play().catch(() => {}); else this.audio.pause(); return; }
+        if (!this.current) { const first = AUDIO_SURAHS.find((s) => AudioLib.state.finished[s.n]); if (first) this.play(first.n); return; }
+        if (this.audio.paused) this.audio.play().catch(() => {}); else this.audio.pause();
+    },
+    next() { if (typeof this.current !== 'number') return; const i = AUDIO_SURAHS.findIndex((s) => s.n === this.current); const nx = AUDIO_SURAHS.slice(i + 1).find((s) => AudioLib.state.finished[s.n]); if (nx) this.play(nx.n); },
+    prev() { if (typeof this.current !== 'number') return; const i = AUDIO_SURAHS.findIndex((s) => s.n === this.current); const pv = [...AUDIO_SURAHS.slice(0, i)].reverse().find((s) => AudioLib.state.finished[s.n]); if (pv) this.play(pv.n); },
+    stop() { this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); this.current = null; this.currentTitle = null; this.syncUI(); },
+    fmt(t) { if (!isFinite(t)) return '٠:٠٠'; const m = Math.floor(t / 60), s = Math.floor(t % 60); return ar(m + ':' + pad2(s)); },
+    bar() {
+        if (!this.current) return '';
+        return `<div class="player-bar">
+            <div class="player-title"><span>${esc(this.currentTitle || surahTitle(this.current))}</span><span>${esc(this.currentArtist || RECITER)}</span></div>
+            <input type="range" class="seek" id="seek" min="0" max="1000" value="0" dir="ltr">
+            <div class="seek-times"><span id="seek-cur">٠:٠٠</span><span id="seek-dur">${this.fmt(this.audio.duration)}</span></div>
+            <div class="player-controls">
+                ${typeof this.current === 'number' ? `<button class="icon-btn" onclick="Player.prev()" aria-label="السورة السابقة">⏭</button>` : ''}
+                <button class="icon-btn is-main" id="play-toggle" onclick="Player.toggle()" aria-label="تشغيل أو إيقاف">${this.audio.paused ? '▶' : '⏸'}</button>
+                ${typeof this.current === 'number' ? `<button class="icon-btn" onclick="Player.next()" aria-label="السورة التالية">⏮</button>` : ''}
+                <button class="icon-btn" onclick="Player.stop(); render();" aria-label="إيقاف نهائي">⏹</button>
+            </div>
+        </div>`;
+    },
+    updateSeek() {
+        const sk = $('#seek'); if (!sk || !this.current) return;
+        const d = this.audio.duration; if (isFinite(d) && d > 0) sk.value = Math.round((this.audio.currentTime / d) * 1000);
+        const cur = $('#seek-cur'), dur = $('#seek-dur');
+        if (cur) cur.textContent = this.fmt(this.audio.currentTime);
+        if (dur) dur.textContent = this.fmt(d);
+    },
+    syncUI() {
+        const t = $('#play-toggle'); if (t) t.textContent = this.audio.paused ? '▶' : '⏸';
+        this.updateSeek();
+    },
+};
+window.Player = Player;
+document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'seek' && Player.current) {
+        const d = Player.audio.duration;
+        if (isFinite(d)) Player.audio.currentTime = (e.target.value / 1000) * d;
+    }
+});
+
+/* ---------- shared UI ---------- */
+function topbar(title) { return `<div class="topbar"><button class="back-btn" onclick="location.hash='#/'">‹ رجوع</button><span class="topbar-title">${esc(title)}</span></div>`; }
+
+function dhikrListHTML(items, kind) {
+    return `<div class="salah-dhikr-list">` + items.map((d, i) => {
+        const left = DhikrState.left(kind, i, d.count);
+        const done = left === 0;
+        return `<div class="salah-dhikr${done ? ' is-done' : ''}">
+            <p class="salah-dhikr-text">${esc(d.text)}</p>
+            ${d.fadl ? `<p class="salah-dhikr-fadl">${esc(d.fadl)}</p>` : ''}
+            <button type="button" class="salah-count-btn" ${done ? 'disabled' : ''} onclick="DhikrState.tap('${kind}',${i},${d.count})">
+                ${done ? 'تم، تقبّل الله ✓' : d.count > 1 ? `باقي ${ar(left)} من ${ar(d.count)}` : 'قُلتها ✓'}
+            </button>
+        </div>`;
+    }).join('') + '</div>';
+}
+const DhikrState = {
+    s: {},
+    left(kind, i, count) { return (this.s[kind] && this.s[kind][i] != null) ? this.s[kind][i] : count; },
+    tap(kind, i, count) {
+        this.s[kind] = this.s[kind] || {};
+        this.s[kind][i] = Math.max(0, this.left(kind, i, count) - 1);
+        render();
+    },
+    reset(kind) { this.s[kind] = {}; render(); },
+};
+window.DhikrState = DhikrState;
+
+/* ---------- views ---------- */
+function ramadanTarget(now) {
+    const times = prayerTimes(now);
+    const imsak = new Date(times.fajr.getTime() - 10 * 60000);
+    if (now < imsak) return { label: 'الإمساك', at: imsak };
+    if (now < times.maghrib) return { label: 'الإفطار', at: times.maghrib };
+    return null;
+}
+
+const Views = {
+    home(now) {
+        const times = prayerTimes(now);
+        const next = nextPrayer(now, times);
+        const diff = Math.max(0, next.at - now);
+        const cd = ar(`${pad2(Math.floor(diff / 3600000))}:${pad2(Math.floor((diff % 3600000) / 60000))}:${pad2(Math.floor((diff % 60000) / 1000))}`);
+        const tiles = [
+            ['#/calendar', '🗓️', 'التقويم', 'الهجري والميلادي'],
+            ['#/adhkar/morning', '🌅', 'أذكار الصباح', 'من الفجر للعصر'],
+            ['#/adhkar/evening', '🌇', 'أذكار المساء', 'من العصر للفجر'],
+            ['#/ruqyah', '🛡️', 'الرقية الشرعية', 'آيات وأدعية'],
+            ['#/mushaf', '📖', 'المصحف', '٦٠٤ صفحات'],
+            ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
+            ['#/nawawi', '📜', 'الأربعون', 'النووية بالشرح'],
+            ['#/asma', '☝️', 'أسماء الله', 'الحسنى الـ٩٩'],
+            ['#/challenge', '🎯', 'تحدي اليوم', '٣٠٠ ذكر + صلوات'],
+            ['#/qibla', '🕋', 'القبلة', 'بوصلة حية'],
+            ['#/audio', '🎧', 'السور الصوتية', RECITER],
+            ['#/seerah', '📜', 'السيرة النبوية', '١٠٠ جزء بالتفصيل'],
+            ['#/sahaba', '🌟', 'سير الصحابة', '٥ عظماء بسير كاملة'],
+            ['#/garden', '🌱', 'حديقة الحسنات', 'ازرع وبادر'],
+            ['#/secrets', '🤫', 'تحديات الخفاء', 'عمل بينك وبين ربك'],
+            ['#/ripple', '💫', 'خريطة الأثر', 'سجّل أثرك الطيب'],
+            ['#/ramadan', '🌙', 'رمضان', (() => { const hp2 = hijriParts(now); if (hp2.month === 9) return 'إمساك وختمة'; let d2 = new Date(now), dl = 0; while (hijriParts(d2).month !== 9 && dl < 400) { d2.setDate(d2.getDate() + 1); dl++; } return 'باقي ' + ar(dl) + ' يوم'; })()],
+        ];
+        return `<div class="app">
+            <div class="top-banner">ادعوا لعمر بالهداية 🤲</div>
+            <div class="hero">
+                <img src="icons/kaaba-header.jpg" alt="الكعبة المشرفة ليلًا">
+                <div class="hero-overlay">
+                    <span class="hero-appname">صدقة لأخوكم عمر</span>
+                    <span class="hero-hijri">${esc(hijriFmt.format(now))}</span>
+                    <span class="hero-greg">${esc(gregFmt.format(now))}</span>
+                    <span class="hero-clock" id="hero-clock" dir="ltr">${esc(clockFmt.format(now))}</span>
+                </div>
+            </div>
+            <div class="countdown-panel">
+                <span class="cd-label" id="cd-label">المتبقي حتى صلاة ${esc(next.name)}</span>
+                <span class="cd-timer" id="cd-timer" dir="ltr">${cd}</span>
+                <span class="cd-at" id="cd-at">الأذان الساعة ${esc(timeFmt.format(next.at))}</span>
+            </div>
+            <div class="times-list">
+                ${PRAYERS.map((p) => `<div class="time-cell${p.name === next.name ? ' is-next' : ''}"><span class="tn">${p.name}</span><span class="tv">${esc(timeFmt.format(times[p.key]))}</span></div>`).join('')}
+            </div>
+            <div class="salawat-strip">﴿إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ ۚ يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا﴾<br>اللهم صلِّ وسلم وبارك على نبينا محمد ﷺ</div>
+            <div class="tiles">
+                ${tiles.map(([h, i, t, s]) => `<button class="tile" onclick="location.hash='${h}'"><span class="ti">${i}</span><span class="tt">${t}</span><span class="ts">${s}</span></button>`).join('')}
+            </div>
+            ${Views.dlCard()}
+            <div class="credit">المواقيت محسوبة على جهازك بطريقة الهيئة المصرية العامة للمساحة لإحداثيات القاهرة.<br>التاريخ الهجري وفق تقويم أم القرى وقد يختلف يومًا عن الإعلان الرسمي.<br>صورة الكعبة: panoramio، رخصة CC BY 3.0، عبر ويكيميديا كومنز.</div>
+        </div>` + Player.bar();
+    },
+
+    dlCard() {
+        const done = AudioLib.doneBytes(), total = TOTAL_AUDIO;
+        const pct = Math.min(100, (done / total) * 100);
+        if (AudioLib.allDone())
+            return `<div class="dl-card" id="dl-card"><div class="dl-title"><span>🎧 السور الصوتية</span><span>✓</span></div><div class="dl-sub">كل السور (${ar(mb(total))} ميجا) محفوظة على جهازك، تعمل بدون نت.</div></div>`;
+        return `<div class="dl-card" id="dl-card">
+            <div class="dl-title"><span>تحميل السور الصوتية (${ar(mb(done))} / ${ar(mb(total))} ميجا)</span><span>${ar(Math.round(pct))}٪</span></div>
+            <div class="dl-bar"><div class="dl-fill" style="width:${pct}%"></div></div>
+            <div class="dl-sub">${AudioLib.state.paused ? 'التحميل متوقف مؤقتًا.' : navigator.onLine ? 'يحمّل في الخلفية تلقائيًا، مرة واحدة بس وبعدها صفر نت.' : 'مفيش نت دلوقتي، هيكمل أول ما النت يرجع.'}</div>
+            <div class="dl-actions">
+                <button class="mini-btn ${AudioLib.state.paused ? 'is-gold' : ''}" onclick="AudioLib.togglePause()">${AudioLib.state.paused ? '▶ استئناف التحميل' : '⏸ إيقاف مؤقت'}</button>
+                <button class="mini-btn" onclick="location.hash='#/audio'">المكتبة الصوتية</button>
+            </div>
+        </div>`;
+    },
+
+    calendar(now) {
+        const { day, month } = hijriParts(now);
+        const startDate = new Date(now); startDate.setDate(startDate.getDate() - (day - 1));
+        const days = []; const cur = new Date(startDate);
+        while (hijriParts(cur).month === month) { days.push(new Date(cur)); cur.setDate(cur.getDate() + 1); }
+        const firstWeekdaySat = (startDate.getDay() + 1) % 7;
+        return `<div class="app">${topbar('التقويم الهجري')}
+            <div class="view"><div class="panel">
+                <h2 class="h2">${esc(hijriMonthFmt.format(now))}</h2>
+                <div class="salah-cal">
+                    ${WEEKDAYS.map((w) => `<span class="salah-cal-wd">${w}</span>`).join('')}
+                    ${'<span></span>'.repeat(firstWeekdaySat)}
+                    ${days.map((d, i) => {
+                        const isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth();
+                        return `<span class="salah-cal-day${isToday ? ' is-today' : ''}"><span class="salah-cal-hijri">${ar(i + 1)}</span><span class="salah-cal-greg">${ar(d.getDate())}</span></span>`;
+                    }).join('')}
+                </div>
+                <p class="note">الصف العلوي هجري والسفلي ميلادي. التاريخ وفق أم القرى وقد يختلف يومًا عن الإعلان الرسمي.</p>
+            </div></div>
+        </div>`;
+    },
+
+    adhkar(now, kind) {
+        const isM = kind === 'morning';
+        return `<div class="app">${topbar(isM ? 'أذكار الصباح' : 'أذكار المساء')}
+            <div class="view">
+                <div class="panel">
+                    <p class="note" style="margin-top:0">${isM ? 'تقال من الفجر إلى العصر' : 'تقال من العصر إلى الفجر'} — اضغط على العداد مع كل مرة تذكر فيها.</p>
+                    <button class="mini-btn" onclick="DhikrState.reset('${kind}')">↺ إعادة العد من الأول</button>
+                </div>
+                <div class="panel">${dhikrListHTML(isM ? DATA.adhkar.morning : DATA.adhkar.evening, kind)}</div>
+            </div>
+        </div>`;
+    },
+
+    ruqyah() {
+        return `<div class="app">${topbar('الرقية الشرعية')}
+            <div class="view"><div class="panel">${dhikrListHTML(DATA.adhkar.ruqyah, 'ruqyah')}</div></div>
+        </div>`;
+    },
+
+    mushaf(now) {
+        const st = MushafState;
+        const page = st.page;
+        const ayahs = DATA.tajweed[page - 1];
+        const segs = [];
+        for (const a of ayahs) {
+            const last = segs[segs.length - 1];
+            if (last && last.surah === a[0]) last.ayahs.push(a); else segs.push({ surah: a[0], ayahs: [a] });
+        }
+        const bookmark = st.bookmark;
+        return `<div class="app">${topbar('المصحف الشريف')}
+            <div class="view"><div class="panel salah-mushaf">
+                <div class="salah-mushaf-bar">
+                    <span class="salah-mushaf-meta">صفحة ${ar(page)} من ${ar(604)} · الجزء ${ar(DATA.quran.pageJuz[page - 1])}</span>
+                    <button type="button" class="salah-mini-btn is-gold" onclick="MushafState.mark()">🔖 ضع علامة هنا</button>
+                </div>
+                ${bookmark && bookmark !== page ? `<button type="button" class="salah-bookmark-chip" onclick="MushafState.go(${bookmark})">علامتك على صفحة ${ar(bookmark)} — اضغط للمتابعة منها</button>` : ''}
+                <div class="salah-mushaf-page mushaf-paper">
+                    ${segs.map((seg) => `<div>
+                        ${seg.ayahs[0][1] === 1 ? `<div class="salah-surah-head"><span class="salah-surah-name">${esc(surahName(seg.surah))}</span>${seg.surah !== 1 && seg.surah !== 9 ? '<span class="salah-basmala">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</span>' : ''}</div>` : ''}
+                        <p class="salah-quran-text">${seg.ayahs.map((a) => `<span>${a[2]} <span class="salah-ayah-num">﴿${ar(a[1])}﴾</span> </span>`).join('')}</p>
+                    </div>`).join('')}
+                </div>
+                <div class="salah-mushaf-nav">
+                    <button type="button" class="salah-mini-btn" ${page <= 1 ? 'disabled' : ''} onclick="MushafState.go(${page - 1})">السابقة</button>
+                    <div class="salah-goto" dir="ltr">
+                        <input type="number" inputmode="numeric" min="1" max="604" id="goto-page" placeholder="رقم الصفحة" aria-label="رقم الصفحة">
+                        <button type="button" class="salah-mini-btn" onclick="MushafState.goInput()">اذهب</button>
+                    </div>
+                    <button type="button" class="salah-mini-btn" ${page >= 604 ? 'disabled' : ''} onclick="MushafState.go(${page + 1})">التالية</button>
+                </div>
+                <p class="note">النص بالرسم العثماني بترقيم صفحات المصحف المدني. العلامة محفوظة على جهازك.</p>
+            </div></div>
+        </div>`;
+    },
+
+    ayahDay(now) {
+        const all = DATA.quran.pages.flat();
+        const start = new Date(now.getFullYear(), 0, 0);
+        const dayOfYear = Math.floor((now - start) / 86400000);
+        const a = all[(dayOfYear * 13) % all.length];
+        const tafsir = DATA.tafsir[a[0] + ':' + a[1]] || '';
+        return `<div class="app">${topbar('آية اليوم')}
+            <div class="view">
+                <div class="panel salah-ayah-day">
+                    <p class="salah-quran-text" style="font-size:1.3rem">﴿${a[2]}﴾</p>
+                    <p class="note">${esc(surahName(a[0]))} — الآية ${ar(a[1])}</p>
+                </div>
+                <div class="panel"><div class="tafsir-box"><h3>التفسير الميسّر</h3><p>${esc(tafsir)}</p></div></div>
+            </div>
+        </div>`;
+    },
+
+    nawawi() {
+        return `<div class="app">${topbar('الأربعون النووية')}
+            <div class="view"><div class="panel"><div class="salah-hadith-list">
+                ${DATA.nawawi.map((h) => `<details class="salah-hadith">
+                    <summary><span class="salah-hadith-n">الحديث ${ar(h.n)}</span><span class="salah-hadith-title">${esc(h.title)}</span></summary>
+                    <p class="salah-hadith-text">${esc(h.text)}</p>
+                    <p class="salah-hadith-sharh"><strong>الشرح المبسط: </strong>${esc(h.sharh)}</p>
+                </details>`).join('')}
+            </div></div></div>
+        </div>`;
+    },
+
+    asma() {
+        return `<div class="app">${topbar('أسماء الله الحسنى')}
+            <div class="view"><div class="panel"><div class="salah-asma-grid">
+                ${DATA.asma.map((a) => `<div class="salah-asma-card"><span class="salah-asma-name">${esc(a.name)}</span><span class="salah-asma-meaning">${esc(a.meaning)}</span></div>`).join('')}
+            </div></div></div>
+        </div>`;
+    },
+
+    challenge(now) {
+        const key = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+        let ch = store.get('hasanat.challenge.v1', null);
+        if (!ch || ch.day !== key) ch = { day: key, istighfar: 0, tasbih: 0, tahlil: 0, salawat: 0 };
+        const streak = store.get('hasanat.streak.v1', { lastDay: '', streak: 0 });
+        const items = [
+            ['istighfar', 'أستغفر الله العظيم', 100], ['tasbih', 'سبحان الله وبحمده', 100],
+            ['tahlil', 'لا إله إلا الله', 100], ['salawat', 'اللهم صلِّ وسلم وبارك على نبينا محمد', 0],
+        ];
+        const doneAll = ch.istighfar >= 100 && ch.tasbih >= 100 && ch.tahlil >= 100;
+        return `<div class="app">${topbar('تحدي اليوم')}
+            <div class="view"><div class="panel">
+                <div class="salah-panel-head">
+                    <h2 class="h2" style="margin:0">تحدي اليوم</h2>
+                    ${streak.streak > 0 ? `<span class="salah-streak">🔥 مواظبة ${ar(streak.streak)} ${streak.streak === 1 ? 'يوم' : streak.streak === 2 ? 'يومين' : streak.streak <= 10 ? 'أيام' : 'يومًا'}</span>` : ''}
+                </div>
+                ${doneAll ? '<p class="salah-done-all">ما شاء الله، كملت تحدي النهارده. تقبّل الله منك 🌙</p>' : ''}
+                <div class="salah-challenge-grid">
+                    ${items.map(([k, label, target]) => {
+                        const count = ch[k];
+                        const hit = target > 0 && count >= target;
+                        const pct = target > 0 ? Math.min(100, (count / target) * 100) : 0;
+                        return `<button type="button" ${hit ? 'disabled' : ''} class="salah-challenge-card${hit ? ' is-done' : ''}" onclick="Challenge.bump('${k}')">
+                            <span class="salah-challenge-label">${label}</span>
+                            <span class="salah-challenge-count" dir="ltr">${target > 0 ? `${ar(Math.min(count, target))} / ${ar(target)}` : ar(count)}</span>
+                            ${target > 0 ? `<span class="salah-progress"><span class="salah-progress-fill" style="width:${pct}%"></span></span>` : '<span class="salah-challenge-open">قدر المستطاع</span>'}
+                            ${hit ? '<span class="salah-challenge-check">✓</span>' : ''}
+                        </button>`;
+                    }).join('')}
+                </div>
+                <p class="note">عداداتك محفوظة على جهازك وتتجدد كل يوم.</p>
+            </div></div>
+        </div>`;
+    },
+
+    qibla() {
+        return `<div class="app">${topbar('بوصلة القبلة')}
+            <div class="view"><div class="panel">
+                <div id="qibla-body">
+                    <p class="note">اتجاه القبلة من القاهرة: نحو ${ar(Math.round(QIBLA_BEARING))}° من الشمال (جنوب شرق تقريبًا). لتشغيل البوصلة الحية اضغط الزر واسمح بالوصول لحساس الاتجاه.</p>
+                    <button class="mini-btn is-gold" onclick="Qibla.enable()">شغّل البوصلة</button>
+                </div>
+            </div></div>
+        </div>`;
+    },
+
+    audio() {
+        return `<div class="app">${topbar('السور الصوتية')}
+            <div class="view">
+                ${Views.dlCard()}
+                <div class="panel">
+                    <p class="note" style="margin-top:0">بصوت ${esc(RECITER)} (مرتل). التحميل مرة واحدة بس، وبعدها الاستماع بدون نت نهائيًا.</p>
+                    ${AUDIO_SURAHS.map((s) => {
+                        const fin = AudioLib.state.finished[s.n];
+                        const parts = AudioLib.state.parts[s.n] || [];
+                        const pBytes = parts.reduce((a, b) => a + b, 0);
+                        const isCur = Player.current === s.n;
+                        return `<div class="surah-row">
+                            <span class="surah-num">${ar(s.n)}</span>
+                            <div class="surah-info">
+                                <div class="surah-name">${esc(surahName(s.n))}</div>
+                                <div class="surah-meta">${ar(s.ayahs)} آية · ${ar(mb(s.bytes))} ميجا${!fin && pBytes > 0 ? ` · نزل ${ar(Math.round((pBytes / s.bytes) * 100))}٪` : ''}</div>
+                            </div>
+                            <span class="surah-state">${fin ? '✓ محفوظة' : ''}</span>
+                            <div class="surah-btns">
+                                ${fin ? `<button class="icon-btn" onclick="Player.play(${s.n})" aria-label="تشغيل">${isCur && !Player.audio.paused ? '🔊' : '▶'}</button>` : `<button class="icon-btn" onclick="AudioLib.downloadOne(${s.n})" aria-label="تحميل الآن">⬇</button>`}
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </div>
+        </div>` + Player.bar();
+    },
+
+    loading() {
+        return `<div class="app">${topbar('...')}<div class="view"><div class="panel"><p class="note">⏳ بيحمّل المحتوى أول مرة بس، وبعدها أوفلاين للأبد…</p></div></div></div>`;
+    },
+
+    mood() {
+        return `<div class="app mood-screen"><div class="view"><div class="panel mood-panel">
+            <div class="mood-orn">﴾ ۞ ﴿</div>
+            <h1 class="mood-q">قلبك حاسس بإيه دلوقتي؟</h1>
+            <p class="note">اختار حالتك، وهنجهزلك روشتة إيمانية على قدها</p>
+            <div class="mood-grid">
+                ${DATA.moods.map((m) => `<button class="mood-card" style="--mh:${m.hue}" onclick="MoodState.pick('${m.key}')"><span class="mi">${m.icon}</span><span class="mt">${esc(m.label)}</span></button>`).join('')}
+            </div>
+            <button class="mini-btn" onclick="location.hash='#/'">تخطي، كمل للتطبيق</button>
+        </div></div></div>`;
+    },
+
+    rx(key) {
+        const m = DATA.moods.find((x) => x.key === key) || DATA.moods[0];
+        const have = MoodAudio.have[m.key];
+        return `<div class="app mood-${esc(m.key)}">${topbar('روشتة إيمانية')}<div class="view"><div class="panel" style="border-color:${m.hue}">
+            <h2 class="h2">${m.icon} لما يكون قلبك ${esc(m.label)}</h2>
+            <p class="fadl-text" style="border-color:${m.hue}">${esc(m.ayah)}</p>
+            <p class="fadl-src">${esc(m.ref)}</p>
+            <h2 class="h2" style="margin-top:14px">معناها لقلبك</h2>
+            <p class="rx-tafsir">${esc(m.tafsir)}</p>
+            <h2 class="h2" style="margin-top:14px">دعاء الحالة</h2>
+            <p class="fadl-text" style="border-color:${m.hue}">${esc(m.dua)}</p>
+            <div class="rx-audio">
+                ${have
+                    ? `<button class="mini-btn is-gold" onclick="Player.playFile('audio/mood${DATA.moods.indexOf(m) + 1}.mp3','روشتة: ${esc(m.label)}','هدوء للقلب')">▶ اسمع دقيقتين هدوء</button>`
+                    : `<button class="mini-btn" onclick="MoodAudio.grab('${m.key}')">⬇ نزّل المقطع الهادي (مرة واحدة)</button>`}
+            </div>
+            <button class="mini-btn" onclick="location.hash='#/'" style="margin-top:10px">كمل للتطبيق</button>
+        </div></div></div>` + Player.bar();
+    },
+
+    seerah() {
+        const done = SeerahState.get();
+        return `<div class="app">${topbar('السيرة النبوية')}<div class="view"><div class="panel">
+            <h2 class="h2">السيرة النبوية — ١٠٠ جزء</h2>
+            <p class="note">من النسب الشريف إلى الوفاة، مستندة لسيرة ابن هشام والرحيق المختوم وزاد المعاد. قرأت ${ar(Object.keys(done).length)} من ${ar(DATA.seerah.titles.length)}.</p>
+            <div class="day-grid" style="grid-template-columns:repeat(4,1fr)">
+                ${DATA.seerah.titles.map((t, i) => {
+                    const n = i + 1, has = !!DATA.seerah.parts[String(n)], read = !!done[n];
+                    return `<button class="day-cell${read ? ' is-done' : ''}${has ? '' : ' is-soon'}" ${has ? `onclick="location.hash='#/seerah/${n}'"` : ''}>
+                        <span class="dc-n">${ar(n)}</span><span class="dc-t2">${esc(t)}</span>
+                    </button>`;
+                }).join('')}
+            </div>
+        </div></div></div>`;
+    },
+
+    sahabaPart(key, n) {
+        const c = DATA.sahaba.companions.find((x) => x.key === key);
+        if (!c) return Views.sahaba();
+        const s = c.sections[n - 1];
+        if (!s || !s.x) return Views.sahaba(key);
+        const prevOk = n > 1 && c.sections[n - 2] && c.sections[n - 2].x;
+        const nextOk = n < c.sections.length && c.sections[n] && c.sections[n].x;
+        return `<div class="app">${topbar(c.name)}<div class="view"><div class="panel">
+            <div class="day-nav">
+                ${prevOk ? `<button class="mini-btn" onclick="location.hash='#/sahaba/${c.key}/${n - 1}'">‹ السابق</button>` : '<span></span>'}
+                <span class="day-nav-t">القسم ${ar(n)} من ${ar(c.sections.length)}</span>
+                ${nextOk ? `<button class="mini-btn" onclick="location.hash='#/sahaba/${c.key}/${n + 1}'">التالي ›</button>` : '<span></span>'}
+            </div>
+            <h2 class="h2">${esc(s.t)}</h2>
+            <div class="reader">${s.x.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('')}</div>
+            <button class="mini-btn" onclick="location.hash='#/sahaba/${c.key}'" style="margin-top:12px">‹ كل أقسام ${esc(c.name)}</button>
+        </div></div></div>`;
+    },
+
+    seerahPart(n) {
+        const t = DATA.seerah.titles[n - 1], x = DATA.seerah.parts[String(n)];
+        if (!x) return Views.seerah();
+        SeerahState.mark(n);
+        return `<div class="app">${topbar('السيرة النبوية')}<div class="view"><div class="panel">
+            <div class="day-nav">
+                ${n > 1 && DATA.seerah.parts[String(n - 1)] ? `<button class="mini-btn" onclick="location.hash='#/seerah/${n - 1}'">‹ السابق</button>` : '<span></span>'}
+                <span class="day-nav-t">الجزء ${ar(n)} من ${ar(DATA.seerah.titles.length)}</span>
+                ${n < DATA.seerah.titles.length && DATA.seerah.parts[String(n + 1)] ? `<button class="mini-btn" onclick="location.hash='#/seerah/${n + 1}'">التالي ›</button>` : '<span></span>'}
+            </div>
+            <h2 class="h2">${esc(t)}</h2>
+            <div class="reader">${x.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('')}</div>
+        </div></div></div>`;
+    },
+
+    sahaba(key) {
+        if (key) {
+            const c = DATA.sahaba.companions.find((x) => x.key === key);
+            if (!c) return Views.sahaba();
+            return `<div class="app">${topbar(c.name)}<div class="view"><div class="panel">
+                <h2 class="h2">${esc(c.name)} رضي الله عنه</h2>
+                <p class="note">${esc(c.sub)}</p>
+                <div class="deed-list">
+                    ${c.sections.map((s, i) => s.x
+                        ? `<button class="deed" onclick="location.hash='#/sahaba/${c.key}/${i + 1}'"><span class="deed-check" style="border-radius:8px">${ar(i + 1)}</span><span class="deed-t">${esc(s.t)}</span></button>`
+                        : `<div class="deed is-soon"><span class="deed-check" style="border-radius:8px">${ar(i + 1)}</span><span class="deed-t">${esc(s.t)} · <em>يُضاف قريبًا</em></span></div>`).join('')}
+                </div>
+            </div></div></div>`;
+        }
+        return `<div class="app">${topbar('سير الصحابة')}<div class="view"><div class="panel">
+            <h2 class="h2">سير خمسة من أعظم الصحابة</h2>
+            <p class="note">كل سيرة مقسمة عشرة أجزاء بالتواريخ، من الميلاد إلى الوفاة.</p>
+            <div class="folder-grid" style="grid-template-columns:1fr 1fr">
+                ${DATA.sahaba.companions.map((c) => `<button class="folder-card" onclick="location.hash='#/sahaba/${c.key}'"><span class="fi">🌟</span><span class="ft">${esc(c.name)}</span><span class="fs">${esc(c.sub)}</span></button>`).join('')}
+            </div>
+        </div></div></div>`;
+    },
+
+    garden() {
+        const ch = store.get('hasanat.challenge.v1', {});
+        const st = store.get('hasanat.streak.v1', { streak: 0 });
+        const g = GardenState.get();
+        const today = GardenState.wateredToday();
+        const streak = st.streak || 0;
+        const plants = DATA.garden.map((f, i) => {
+            const unlocked = streak >= f.days;
+            const wilt = !today && g.lastWater && g.lastWater !== GardenState.dayKey();
+            return `<button class="plant${unlocked ? ' is-flower' : ' is-bud'}${wilt ? ' is-wilt' : ''}" ${unlocked ? `onclick="GardenState.story(${i})"` : ''}>
+                <span class="plant-ic">${unlocked ? '🌸' : wilt ? '🥀' : '🌱'}</span>
+                <span class="plant-n">${unlocked ? esc(f.n) : 'بعد ' + ar(f.days) + ' يوم مواظبة'}</span>
+            </button>`;
+        }).join('');
+        return `<div class="app">${topbar('حديقة الحسنات')}<div class="view"><div class="panel">
+            <h2 class="h2">حديقتك 🌱</h2>
+            <p class="note">${today ? 'اتسقت النهارده، تقبّل الله 💧' : 'كمّل وردك النهارده (التحدي أو الأذكار) عشان تسقي نباتاتك'} — مواظبتك: ${ar(streak)} ${streak <= 10 ? 'أيام' : 'يوم'} متتالية</p>
+            <div class="garden-grid">${plants}</div>
+            <p class="note" style="margin-top:10px">كل وردة بتتفتح بالمواظبة وليها حكاية من سير الصحابة، دوس عليها لما تتفتح.</p>
+        </div></div></div>`;
+    },
+
+    secrets() {
+        const s = SecretState.today();
+        const done = SecretState.doneToday();
+        return `<div class="app">${topbar('تحديات الخفاء')}<div class="view"><div class="panel">
+            <h2 class="h2">🤫 عمل بينك وبين ربك</h2>
+            <p class="note">كارت واحد كل يوم، مفيهوش نقط ولا ترتيب، بس علامة صح بينك وبين نفسك. «من ستر مسلمًا ستره الله».</p>
+            <div class="secret-card${s.opened ? ' is-open' : ''}" onclick="SecretState.open()">
+                ${s.opened ? `<p class="secret-text">${esc(s.text)}</p>` : '<span class="secret-lock">🔒<br>دوس تفتح تحدي النهارده</span>'}
+            </div>
+            ${s.opened && !done ? `<button class="mini-btn is-gold" onclick="SecretState.check()">✓ عملتها، والله شاهد</button>` : ''}
+            ${done ? '<p class="note">✓ اتعملت في الخفاء، تقبّل الله</p>' : ''}
+        </div></div></div>`;
+    },
+
+    ripple(now) {
+        const deeds = RippleState.get();
+        return `<div class="app">${topbar('خريطة الأثر')}<div class="view"><div class="panel">
+            <h2 class="h2">💫 أثرك الطيب</h2>
+            <p class="note">كل عمل صالح نقطة نور. سجّل عملك وشوف أثرك يكبر على صفحة السماء دي.</p>
+            <div class="ripple-sky" id="ripple-sky">
+                <span class="ripple-kaaba">🕋</span>
+                ${deeds.slice(-30).map((d, i) => `<span class="ripple-dot" style="left:${(d.x || 50)}%;top:${(d.y || 50)}%" title="${esc(d.kind)}"></span>`).join('')}
+            </div>
+            <div class="ripple-btns">
+                ${['صدقة', 'ذكر', 'جبر خاطر', 'دعاء', 'بر', 'أخرى'].map((k) => `<button class="mini-btn" onclick="RippleState.add('${k}')">${k}</button>`).join('')}
+            </div>
+            <p class="note">مجموع أعمالك المسجلة هنا: ${ar(deeds.length)} — محفوظة على جهازك فقط.</p>
+        </div></div></div>`;
+    },
+
+    fadl(now) {
+        const hp = hijriParts(now);
+        const st = FadlState.get();
+        let doneAll = 0, totalAll = 0;
+        const cells = DATA.ramadan.map((d, i) => {
+            const day = i + 1;
+            const done = (st.days[day] || []).filter(Boolean).length;
+            doneAll += done; totalAll += d.d.length;
+            const full = done === d.d.length;
+            return `<button class="day-cell${full ? ' is-done' : ''}${done && !full ? ' is-part' : ''}" onclick="location.hash='#/fadl/${day}'">
+                <span class="dc-n">${ar(day)}</span>
+                <span class="dc-p">${ar(done)}/${ar(d.d.length)}</span>
+            </button>`;
+        }).join('');
+        const pct = Math.round((doneAll / totalAll) * 100) || 0;
+        const curDay = hp.month === 9 ? Math.min(hp.day, 30) : null;
+        return `<div class="app">${topbar('فضل رمضان')}<div class="view"><div class="panel">
+            <h2 class="h2">رحلة الثلاثين يوم 🌙</h2>
+            <p class="note">كل يوم: آية أو حديث عن فضل رمضان، ومعاه إنجازات دينية تعلّم عليها ✓ أول ما تعملها.${curDay ? ` النهارده يوم ${ar(curDay)} من رمضان.` : ' ابدأ من دلوقتي، والتقدم بيتحفظ على جهازك.'}</p>
+            <div class="dl-bar"><div class="dl-fill" style="width:${pct}%"></div></div>
+            <p class="note">إنجازك الكلي: ${ar(doneAll)} من ${ar(totalAll)} (${ar(pct)}٪)</p>
+            <div class="day-grid">${cells}</div>
+        </div></div></div>`;
+    },
+
+    fadlDay(day) {
+        day = Math.min(30, Math.max(1, day));
+        const d = DATA.ramadan[day - 1];
+        const st = FadlState.get();
+        const marks = st.days[day] || [];
+        const done = marks.filter(Boolean).length;
+        const pct = Math.round((done / d.d.length) * 100) || 0;
+        return `<div class="app">${topbar('فضل رمضان')}<div class="view"><div class="panel">
+            <div class="day-nav">
+                ${day > 1 ? `<button class="mini-btn" onclick="location.hash='#/fadl/${day - 1}'">‹ اليوم السابق</button>` : '<span></span>'}
+                <span class="day-nav-t">اليوم ${ar(day)} من ${ar(30)}</span>
+                ${day < 30 ? `<button class="mini-btn" onclick="location.hash='#/fadl/${day + 1}'">اليوم التالي ›</button>` : '<span></span>'}
+            </div>
+            <h2 class="h2">${esc(d.t)}</h2>
+            <p class="fadl-text">${esc(d.x)}</p>
+            <p class="fadl-src">${esc(d.s)}</p>
+            <h2 class="h2" style="margin-top:16px">إنجازات اليوم</h2>
+            <div class="dl-bar"><div class="dl-fill" style="width:${pct}%"></div></div>
+            <p class="note">${done === d.d.length ? 'يومك كامل، تقبّل الله منك ✨' : `خلّصت ${ar(done)} من ${ar(d.d.length)}`}</p>
+            <div class="deed-list">
+                ${d.d.map((x, i) => `<button class="deed${marks[i] ? ' is-done' : ''}" onclick="FadlState.toggle(${day},${i})">
+                    <span class="deed-check">${marks[i] ? '✓' : ''}</span><span class="deed-t">${esc(x)}</span>
+                </button>`).join('')}
+            </div>
+        </div></div></div>`;
+    },
+
+    nasheed() {
+        return `<div class="app">${topbar('أناشيد رمضان')}<div class="view"><div class="panel">
+            <h2 class="h2">أناشيد رمضان 🎵</h2>
+            <p class="note">تنزل مرة واحدة على جهازك وبعدها تشتغل بدون نت. أناشيد مرخّصة مجانًا من Pixabay (بدون حقوق ملكية) — الأغاني القديمة المشهورة حقوقها محفوظة لأصحابها فمش ينفع نستضيفها.</p>
+            <div class="audio-list">
+                ${NASHEEDS.map((s) => {
+                    const done = !!NasheedLib.state.done[s.n];
+                    return `<div class="audio-row">
+                        <div class="audio-info"><span class="audio-name">${esc(s.title)}</span><span class="audio-meta">${esc(s.note)}${done ? ' · محفوظ ✓' : ''}</span></div>
+                        ${done ? `<button class="icon-btn" onclick="Player.playFile('${nasheedFile(s.n)}','${esc(s.title)}','نشيد رمضاني')" aria-label="تشغيل">▶</button>` : `<button class="icon-btn" onclick="NasheedLib.downloadOne(${s.n})" aria-label="تحميل">⬇</button>`}
+                    </div>`;
+                }).join('')}
+            </div>
+        </div></div></div>` + Player.bar();
+    },
+
+    ramadan(now) {
+        const hp = hijriParts(now);
+        const times = prayerTimes(now);
+        let body;
+        if (hp.month === 9) {
+            const imsak = new Date(times.fajr.getTime() - 10 * 60000);
+            const target = ramadanTarget(now);
+            const cdTxt = target ? (() => { const d = Math.max(0, target.at - now); return ar(`${pad2(Math.floor(d / 3600000))}:${pad2(Math.floor((d % 3600000) / 60000))}:${pad2(Math.floor((d % 60000) / 1000))}`); })() : null;
+            const kh = store.get('hasanat.khatma.v1', { year: hp.year, page: 0 });
+            if (kh.year !== hp.year) { kh.year = hp.year; kh.page = 0; }
+            const pct = Math.min(100, (kh.page / 604) * 100);
+            body = `<div class="panel">
+                <h2 class="h2">رمضان كريم 🌙 — ${ar(hp.day)} رمضان</h2>
+                <div class="ram-grid">
+                    <div class="ram-card"><span class="rt">الإمساك</span><span class="rv">${esc(timeFmt.format(imsak))}</span></div>
+                    <div class="ram-card"><span class="rt">الإفطار</span><span class="rv">${esc(timeFmt.format(times.maghrib))}</span></div>
+                </div>
+                ${target ? `<div class="countdown-panel"><span class="cd-label">المتبقي حتى ${target.label}</span><span class="cd-timer" id="cd-timer" dir="ltr">${cdTxt}</span></div>` : '<p class="note">تقبّل الله صيامكم 🌙</p>'}
+                <h2 class="h2" style="margin-top:16px">ختمة الشهر</h2>
+                <div class="dl-bar"><div class="dl-fill" style="width:${pct}%"></div></div>
+                <p class="note">وصلت لصفحة ${ar(kh.page)} من ${ar(604)} (${ar(Math.round(pct))}٪) — الورد اليومي حوالي ${ar(20)} صفحة.</p>
+                <div class="khatma-input">
+                    <input type="number" inputmode="numeric" min="1" max="604" id="khatma-page" placeholder="وصلت لصفحة كام؟">
+                    <button class="mini-btn is-gold" onclick="Ramadan.setPage()">حفظ</button>
+                </div>
+            <div class="folder-grid">
+                <button class="folder-card" onclick="location.hash='#/fadl'"><span class="fi">📿</span><span class="ft">فضل رمضان</span><span class="fs">٣٠ يوم آيات وأحاديث وإنجازات</span></button>
+                <button class="folder-card" onclick="location.hash='#/nasheed'"><span class="fi">🎵</span><span class="ft">أناشيد رمضان</span><span class="fs">١٥ نشيد محفوظ على جهازك</span></button>
+            </div>
+            </div>`;
+        } else {
+            let d = new Date(now), daysLeft = 0;
+            while (hijriParts(d).month !== 9 && daysLeft < 400) { d.setDate(d.getDate() + 1); daysLeft++; }
+            body = `<div class="panel">
+                <h2 class="h2">وضع رمضان 🌙</h2>
+                <div class="countdown-panel"><span class="cd-label">باقي على رمضان ${ar(hp.year)}هـ</span><span class="cd-timer">${ar(daysLeft)} ${daysLeft <= 10 ? 'أيام' : 'يومًا'}</span></div>
+                <p class="note">أول ليلة من رمضان هيتفعّل الوضع تلقائيًا: عدّاد الإمساك والإفطار ومتابعة ختمة الشهر (٢٠ صفحة يوميًا).</p>
+            <div class="folder-grid">
+                <button class="folder-card" onclick="location.hash='#/fadl'"><span class="fi">📿</span><span class="ft">فضل رمضان</span><span class="fs">٣٠ يوم آيات وأحاديث وإنجازات</span></button>
+                <button class="folder-card" onclick="location.hash='#/nasheed'"><span class="fi">🎵</span><span class="ft">أناشيد رمضان</span><span class="fs">١٥ نشيد محفوظ على جهازك</span></button>
+            </div>
+            </div>`;
+        }
+        return `<div class="app">${topbar('رمضان')}<div class="view">${body}</div></div>`;
+    },
+};
+
+const Ramadan = {
+    setPage() {
+        const v = parseInt(($('#khatma-page') || {}).value, 10);
+        if (!v || v < 1 || v > 604) return;
+        const hp = hijriParts(new Date());
+        store.set('hasanat.khatma.v1', { year: hp.year, page: v });
+        render();
+    },
+};
+window.Ramadan = Ramadan;
+const FadlState = {
+    get() {
+        const hp = hijriParts(new Date());
+        let st = store.get('hasanat.fadl.v1', null);
+        if (!st || st.year !== hp.year) st = { year: hp.year, days: {} };
+        return st;
+    },
+    toggle(day, i) {
+        const st = this.get();
+        st.days[day] = st.days[day] || [];
+        st.days[day][i] = !st.days[day][i];
+        store.set('hasanat.fadl.v1', st);
+        render();
+    },
+};
+window.FadlState = FadlState;
+const MoodState = {
+    dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+    today() { const s = store.get('hasanat.mood.v1', null); return s && s.day === this.dayKey() ? s.mood : null; },
+    pick(key) {
+        store.set('hasanat.mood.v1', { day: this.dayKey(), mood: key });
+        document.documentElement.dataset.mood = key;
+        location.hash = '#/rx/' + key;
+    },
+};
+window.MoodState = MoodState;
+
+const MoodAudio = {
+    have: store.get('hasanat.moodaudio.v1', {}),
+    save() { store.set('hasanat.moodaudio.v1', this.have); },
+    file(key) { const i = DATA.moods.findIndex((m) => m.key === key); return 'audio/mood' + (i + 1) + '.mp3'; },
+    async grab(key) {
+        if (!navigator.onLine) return;
+        const c = await caches.open('hasanat-audio-v1');
+        const f = this.file(key);
+        const resp = await fetch(f + '?dl=1');
+        if (!resp.ok) return;
+        const buf = await resp.arrayBuffer();
+        await c.put(f, new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } }));
+        this.have[key] = true; this.save(); render();
+    },
+};
+window.MoodAudio = MoodAudio;
+
+const SeerahState = {
+    get() { return store.get('hasanat.seerah.v1', {}); },
+    mark(n) { const s = this.get(); if (!s[n]) { s[n] = Date.now(); store.set('hasanat.seerah.v1', s); } },
+};
+window.SeerahState = SeerahState;
+
+const GardenState = {
+    dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+    get() { return store.get('hasanat.garden.v1', { lastWater: '' }); },
+    wateredToday() {
+        const ch = store.get('hasanat.challenge.v1', null);
+        const dk = this.dayKey();
+        const chToday = ch && ch.day === dk && (ch.istighfar || ch.tasbih || ch.tahlil || ch.salawat);
+        const dh = store.get('hasanat.dhikr.v1', null);
+        let dhToday = false;
+        if (dh) { for (const k of ['morning', 'evening']) { const v = dh[k]; if (v && v.day === dk && (v.done || []).some(Boolean)) dhToday = true; }
+        }
+        if (chToday || dhToday) { const g = this.get(); if (g.lastWater !== dk) { g.lastWater = dk; store.set('hasanat.garden.v1', g); } return true; }
+        return false;
+    },
+    story(i) {
+        const f = DATA.garden[i];
+        alert('🌸 ' + f.n + '\n\n' + f.story);
+    },
+};
+window.GardenState = GardenState;
+
+const SecretState = {
+    dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+    today() {
+        const dk = this.dayKey();
+        let idx = 0; for (const c of dk) idx = (idx * 31 + c.charCodeAt(0)) % 997;
+        idx = idx % DATA.secrets.length;
+        const st = store.get('hasanat.secrets.v1', {});
+        return { text: DATA.secrets[idx], opened: !!(st[dk] && st[dk].opened), idx };
+    },
+    open() {
+        const dk = this.dayKey(); const st = store.get('hasanat.secrets.v1', {});
+        st[dk] = st[dk] || {}; st[dk].opened = true; store.set('hasanat.secrets.v1', st); render();
+    },
+    check() {
+        const dk = this.dayKey(); const st = store.get('hasanat.secrets.v1', {});
+        st[dk] = st[dk] || {}; st[dk].done = true; store.set('hasanat.secrets.v1', st); render();
+    },
+    doneToday() { const st = store.get('hasanat.secrets.v1', {}); const d = st[this.dayKey()]; return !!(d && d.done); },
+};
+window.SecretState = SecretState;
+
+const RippleState = {
+    get() { return store.get('hasanat.deeds.v1', []); },
+    add(kind) {
+        const ds = this.get();
+        const sky = document.getElementById('ripple-sky');
+        let x = 50, y = 50;
+        if (sky) { const r = sky.getBoundingClientRect(); x = 15 + Math.random() * 70; y = 15 + Math.random() * 70; }
+        ds.push({ kind, at: Date.now(), x: Math.round(x), y: Math.round(y) });
+        if (ds.length > 300) ds.shift();
+        store.set('hasanat.deeds.v1', ds);
+        render();
+    },
+};
+window.RippleState = RippleState;
+
+
+
+const Challenge = {
+    bump(k) {
+        const now = new Date();
+        const key = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+        let ch = store.get('hasanat.challenge.v1', null);
+        if (!ch || ch.day !== key) ch = { day: key, istighfar: 0, tasbih: 0, tahlil: 0, salawat: 0 };
+        ch[k] = (ch[k] || 0) + 1;
+        store.set('hasanat.challenge.v1', ch);
+        if (ch.istighfar >= 100 && ch.tasbih >= 100 && ch.tahlil >= 100) {
+            const st = store.get('hasanat.streak.v1', { lastDay: '', streak: 0 });
+            if (st.lastDay !== key) {
+                const y = new Date(now.getTime() - 86400000);
+                const yk = y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate();
+                store.set('hasanat.streak.v1', { lastDay: key, streak: st.lastDay === yk ? st.streak + 1 : 1 });
+            }
+        }
+        render();
+    },
+};
+window.Challenge = Challenge;
+
+const MushafState = {
+    page: store.get('hasanat.bookmark.v1', 1),
+    get bookmark() { return store.get('hasanat.bookmark.v1', 1); },
+    go(p) { if (p >= 1 && p <= 604) { this.page = p; try { const s = new Audio('audio/sfx-page.mp3'); s.volume = 0.35; s.play().catch(() => {}); } catch (e) {} render(); window.scrollTo(0, 0); } },
+    goInput() { const v = parseInt(($('#goto-page') || {}).value, 10); if (v) this.go(v); },
+    mark() { store.set('hasanat.bookmark.v1', this.page); render(); },
+};
+window.MushafState = MushafState;
+
+AudioLib.downloadOne = async function (n) {
+    const s = AUDIO_SURAHS.find((x) => x.n === n);
+    if (!s || this.state.finished[n]) return;
+    await this.open();
+    try { await this.downloadSurah(s); } catch (e) { console.warn(e); }
+    render();
+};
+
+const Qibla = {
+    heading: null,
+    enable: async function () {
+        try {
+            const DOE = window.DeviceOrientationEvent;
+            if (DOE && typeof DOE.requestPermission === 'function') {
+                const res = await DOE.requestPermission();
+                if (res !== 'granted') { this.showMsg('حساس الاتجاه غير مسموح. اتجاه القبلة من القاهرة نحو ' + ar(Math.round(QIBLA_BEARING)) + '° من الشمال.'); return; }
+            }
+            window.addEventListener('deviceorientation', (e) => {
+                const h = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : e.alpha != null ? (360 - e.alpha) % 360 : null;
+                if (h != null) { this.heading = h; this.draw(); }
+            }, true);
+            this.draw();
+        } catch { this.showMsg('حساس الاتجاه غير متاح على هذا الجهاز.'); }
+    },
+    showMsg(m) { const b = $('#qibla-body'); if (b) b.innerHTML = `<p class="note">${esc(m)}</p>`; },
+    draw() {
+        const b = $('#qibla-body'); if (!b) return;
+        if (this.heading == null) { b.innerHTML = '<p class="note">بانتظار حساس الاتجاه… حرّك هاتفك قليلًا.</p>'; return; }
+        const angle = ((QIBLA_BEARING - this.heading) + 360) % 360;
+        b.innerHTML = `<div class="salah-compass" dir="ltr">
+            <div class="salah-compass-dial"><span class="salah-compass-n">N</span>
+                <div class="salah-compass-needle" style="transform:rotate(${angle}deg)"><span class="salah-compass-kaaba">🕋</span></div>
+            </div>
+            <p class="note">لفّ هاتفك حتى تشير الإبرة للأعلى، فذلك اتجاه القبلة إن شاء الله.</p>
+        </div>`;
+    },
+};
+window.Qibla = Qibla;
+
+/* ---------- router + render ---------- */
+function route() {
+    const h = location.hash || '#/';
+    const parts = h.replace(/^#\//, '').split('/');
+    return parts;
+}
+function render() {
+    if (!DATA.adhkar) return;
+    const now = Tick.now;
+    const [v, arg, arg2] = route();
+    let html;
+    switch (v) {
+        case '': html = Views.home(now); break;
+        case 'calendar': html = Views.calendar(now); break;
+        case 'adhkar': html = Views.adhkar(now, arg === 'evening' ? 'evening' : 'morning'); break;
+        case 'ruqyah': html = Views.ruqyah(); break;
+        case 'mushaf': html = DATA.tajweed ? Views.mushaf(now) : Views.loading(); break;
+        case 'ayah': html = DATA.tafsir ? Views.ayahDay(now) : Views.loading(); break;
+        case 'nawawi': html = Views.nawawi(); break;
+        case 'asma': html = Views.asma(); break;
+        case 'challenge': html = Views.challenge(now); break;
+        case 'qibla': html = Views.qibla(); break;
+        case 'audio': html = DATA.quran ? Views.audio() : Views.loading(); break;
+        case 'ramadan': html = Views.ramadan(now); break;
+        case 'fadl': html = arg ? Views.fadlDay(parseInt(arg, 10) || 1) : Views.fadl(now); break;
+        case 'mood': html = Views.mood(); break;
+        case 'rx': html = Views.rx(arg || MoodState.today() || 'grateful'); break;
+        case 'seerah': html = DATA.seerah ? (arg ? Views.seerahPart(parseInt(arg, 10) || 1) : Views.seerah()) : Views.loading(); break;
+        case 'sahaba': html = DATA.sahaba ? (arg2 ? Views.sahabaPart(arg, parseInt(arg2, 10) || 1) : Views.sahaba(arg)) : Views.loading(); break;
+        case 'garden': html = Views.garden(); break;
+        case 'secrets': html = Views.secrets(); break;
+        case 'ripple': html = Views.ripple(now); break;
+        case 'nasheed': html = Views.nasheed(); break;
+        default: html = Views.home(now);
+    }
+    root.innerHTML = html;
+    Player.syncUI();
+}
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+const Tick = { now: new Date(), sig: '' };
+function patchDl() {
+    const el = document.getElementById('dl-card');
+    if (el) el.outerHTML = Views.dlCard();
+    else render();
+}
+function tickSig(now, v) {
+    if (v === 'ramadan') {
+        const t = ramadanTarget(now);
+        return t ? t.label + '|' + Math.floor(t.at / 60000) : 'x';
+    }
+    const times = prayerTimes(now);
+    const n = nextPrayer(now, times);
+    return n.name + '|' + Math.floor(n.at / 60000);
+}
+setInterval(() => {
+    const now = Tick.now = new Date();
+    const [v] = route();
+    if (v !== '' && v !== 'ramadan') return;
+    const sig = tickSig(now, v);
+    const clock = document.getElementById('hero-clock');
+    const timer = document.getElementById('cd-timer');
+    if (sig !== Tick.sig || !timer) { Tick.sig = sig; render(); return; }
+    if (clock) clock.textContent = clockFmt.format(now);
+    if (timer) {
+        if (v === 'ramadan') {
+            const t = ramadanTarget(now);
+            if (t) {
+                const d = Math.max(0, t.at - now);
+                timer.textContent = ar(pad2(Math.floor(d / 3600000)) + ':' + pad2(Math.floor((d % 3600000) / 60000)) + ':' + pad2(Math.floor((d % 60000) / 1000)));
+            }
+        } else {
+            const times = prayerTimes(now);
+            const n = nextPrayer(now, times);
+            const d = Math.max(0, n.at - now);
+            timer.textContent = ar(pad2(Math.floor(d / 3600000)) + ':' + pad2(Math.floor((d % 3600000) / 60000)) + ':' + pad2(Math.floor((d % 60000) / 1000)));
+        }
+    }
+}, 1000);
+
+/* ---------- boot ---------- */
+(async function boot() {
+    Player.init();
+    await loadCore();
+    const m = MoodState.today();
+    if (m) document.documentElement.dataset.mood = m;
+    if (!m && !location.hash) location.hash = '#/mood';
+    render();
+    loadBig().catch(() => {});
+    if ('serviceWorker' in navigator) {
+        try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW failed', e); }
+    }
+    // background audio queue: starts on its own after first load, resumable
+    setTimeout(() => AudioLib.pump(), 2500);
+    window.addEventListener('online', () => { if (!AudioLib.state.paused) AudioLib.pump(); });
+})();
