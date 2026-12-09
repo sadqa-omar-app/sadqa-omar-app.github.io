@@ -108,7 +108,11 @@ const AUDIO_SURAHS = [
     { n: 36, ayahs: 83, bytes: 5716672 }, { n: 47, ayahs: 38, bytes: 3873316 },
     { n: 48, ayahs: 29, bytes: 4338974 }, { n: 50, ayahs: 45, bytes: 2674761 },
     { n: 55, ayahs: 78, bytes: 3193402 }, { n: 67, ayahs: 30, bytes: 2499849 },
+    { n: 21, ayahs: 112, bytes: 27530463 }, { n: 32, ayahs: 30, bytes: 7180865 },
+    { n: 39, ayahs: 75, bytes: 24110299 }, { n: 56, ayahs: 96, bytes: 10043875 },
+    { n: 57, ayahs: 29, bytes: 13671757 },
 ];
+AUDIO_SURAHS.sort((a, b) => a.n - b.n);
 const TOTAL_AUDIO = AUDIO_SURAHS.reduce((s, x) => s + x.bytes, 0);
 const mb = (b) => (b / 1e6).toFixed(1).replace(/\.0$/, '');
 const surahName = (n) => (DATA.quran && DATA.quran.surahNames[n]) || 'سورة ' + n;
