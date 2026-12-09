@@ -14,9 +14,9 @@ const store = {
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
-const DATA = { quran: null, adhkar: null, nawawi: null, asma: null, tafsir: null, tajweed: null, ramadan: null, moods: null, garden: null, secrets: null, seerah: null, sahaba: null };
+const DATA = { quran: null, adhkar: null, nawawi: null, asma: null, tafsir: null, tajweed: null, ramadan: null, moods: null, garden: null, secrets: null, stories: null, seerah: null, sahaba: null };
 async function loadCore() {
-    const names = ['adhkar', 'nawawi', 'asma', 'ramadan', 'moods', 'garden', 'secrets'];
+    const names = ['adhkar', 'nawawi', 'asma', 'ramadan', 'moods', 'garden', 'secrets', 'stories'];
     const res = await Promise.all(names.map((n) => fetch('data/' + n + '.json').then((r) => r.json())));
     names.forEach((n, i) => { DATA[n] = res[i]; });
 }
@@ -374,6 +374,8 @@ const Views = {
             ['#/audio', '🎧', 'السور الصوتية', RECITER],
             ['#/seerah', '📜', 'السيرة النبوية', '١٠٠ جزء بالتفصيل'],
             ['#/sahaba', '🌟', 'سير الصحابة', '٥ عظماء بسير كاملة'],
+            ['#/wheel', '🎡', 'عجلة الحسنات', 'لفّة كل يوم'],
+            ['#/treasures', '🗝️', 'كنوز الأذكار', 'مجموعتك'],
             ['#/garden', '🌱', 'حديقة الحسنات', 'ازرع وبادر'],
             ['#/secrets', '🤫', 'تحديات الخفاء', 'عمل بينك وبين ربك'],
             ['#/ripple', '💫', 'خريطة الأثر', 'سجّل أثرك الطيب'],
@@ -919,7 +921,7 @@ const MoodState = {
     pick(key) {
         store.set('hasanat.mood.v1', { day: this.dayKey(), mood: key });
         document.documentElement.dataset.mood = key;
-        location.hash = '#/rx/' + key;
+        location.hash = WheelState.spunToday() ? '#/rx/' + key : '#/wheel';
     },
 };
 window.MoodState = MoodState;
@@ -1104,6 +1106,8 @@ function render() {
         case 'rx': html = Views.rx(arg || MoodState.today() || 'grateful'); break;
         case 'seerah': html = DATA.seerah ? (arg ? Views.seerahPart(parseInt(arg, 10) || 1) : Views.seerah()) : Views.loading(); break;
         case 'sahaba': html = DATA.sahaba ? (arg2 ? Views.sahabaPart(arg, parseInt(arg2, 10) || 1) : Views.sahaba(arg)) : Views.loading(); break;
+        case 'wheel': html = Views.wheel(); break;
+        case 'treasures': html = DATA.adhkar ? Views.treasures() : Views.loading(); break;
         case 'garden': html = Views.garden(); break;
         case 'secrets': html = Views.secrets(); break;
         case 'ripple': html = Views.ripple(now); break;
@@ -1154,6 +1158,202 @@ setInterval(() => {
         }
     }
 }, 1000);
+
+/* ---------- عجلة الحسنات ---------- */
+const WHEEL_SLOTS = [
+    { id: 1, t: 'تسبيح ١٠', ic: '📿', kind: 'dhikr', n: 10, phrase: 'سبحان الله وبحمده، سبحان الله العظيم', light: true, w: 1, c: '#2f6b57' },
+    { id: 2, t: 'استغفار ١٠', ic: '🤲', kind: 'dhikr', n: 10, phrase: 'أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه', light: true, w: 1, c: '#3a7a8a' },
+    { id: 3, t: 'صلاة على النبي ١٠', ic: '🌹', kind: 'dhikr', n: 10, phrase: 'اللهم صلِّ وسلِّم على نبينا محمد', light: true, w: 1, c: '#7a5f9a' },
+    { id: 4, t: 'آية النهارده', ic: '✨', kind: 'ayah', big: true, w: 1, c: '#a8893f' },
+    { id: 5, t: 'قصة في دقيقة', ic: '📜', kind: 'story', big: true, fixed: 0.20, c: '#8a5a3c' },
+    { id: 6, t: 'حسنة سرية', ic: '🤫', kind: 'secret', big: true, fixed: 0.15, c: '#3d6e9c' },
+    { id: 7, t: 'ادعي لعمر دلوقتي', ic: '💚', kind: 'dua', fixed: 0.25, c: '#2e8b6a' },
+    { id: 8, t: 'خانة نادرة', ic: '💎', kind: 'rare', big: true, w: 1, c: '#b0507a' },
+];
+const WHEEL_DUA_SHARE = 0.25;
+const WheelState = {
+    dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+    yesterdayKey() { const y = new Date(Date.now() - 86400000); return y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate(); },
+    /* fractions of the wheel per slot: ادعي لعمر is exactly 25%, the other seven share 75% by mood */
+    /* fixed odds (Omar): ادعي لعمر 25%, قصة في دقيقة 20%, حسنة سرية 15%; the other five share 40% evenly (8% each) */
+    fracs() {
+        const fixed = WHEEL_SLOTS.reduce((t, x) => t + (x.fixed || 0), 0);
+        const n = WHEEL_SLOTS.filter((x) => !x.fixed).length;
+        return WHEEL_SLOTS.map((x) => (x.fixed ? x.fixed : (1 - fixed) / n));
+    },
+    get() {
+        const dk = this.dayKey();
+        let st = store.get('hasanat.wheel.v1', null);
+        if (!st || st.day !== dk) {
+            const mood = MoodState.today();
+            st = { day: dk, mood: mood || '', fracs: this.fracs(mood), spins: [], rot: (st && st.rot) ? st.rot % 360 : 0 };
+            store.set('hasanat.wheel.v1', st);
+        }
+        return st;
+    },
+    save(st) { store.set('hasanat.wheel.v1', st); },
+    spunToday() { const st = store.get('hasanat.wheel.v1', null); return !!(st && st.day === this.dayKey() && st.spins.length); },
+    canSpin(st) { return !this.busy && (st.spins.length === 0 || (st.spins.length === 1 && st.spins[0].done)); },
+    busy: false,
+    pick(st) {
+        let r = Math.random(), acc = 0;
+        for (let i = 0; i < st.fracs.length; i++) { acc += st.fracs[i]; if (r < acc) return i; }
+        return st.fracs.length - 1;
+    },
+    clip(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); if (s.length <= n) return s; const c = s.slice(0, n); return c.slice(0, Math.max(c.lastIndexOf(' '), n - 20)) + '…'; },
+    payload(slot) {
+        if (slot.kind === 'ayah') {
+            const all = DATA.quran.pages.flat();
+            for (let k = 0; k < 200; k++) {
+                const a = all[Math.floor(Math.random() * all.length)];
+                const tf = DATA.tafsir[a[0] + ':' + a[1]] || '';
+                if (tf.length >= 40 && String(a[2]).length >= 20 && String(a[2]).length <= 170) {
+                    return { sura: DATA.quran.surahNames[a[0]] || ('سورة ' + a[0]), n: a[1], text: a[2], tafsir: this.clip(tf, 105) };
+                }
+            }
+            const a = all[0]; return { sura: 'الفاتحة', n: a[1], text: a[2], tafsir: '' };
+        }
+        if (slot.kind === 'story') {
+            const all = DATA.stories;
+            let seen = store.get('hasanat.stories.seen.v1', []).filter((i) => i < all.length);
+            if (seen.length >= all.length) seen = [];
+            const left = []; for (let i = 0; i < all.length; i++) if (!seen.includes(i)) left.push(i);
+            const i = left[Math.floor(Math.random() * left.length)];
+            seen.push(i); store.set('hasanat.stories.seen.v1', seen);
+            return { i };
+        }
+        if (slot.kind === 'rare') {
+            const pool = [];
+            ['morning', 'evening', 'ruqyah'].forEach((k) => DATA.adhkar[k].forEach((d, i) => { if (d.fadl) pool.push(k + ':' + i); }));
+            const owned = store.get('hasanat.treasures.v1', []);
+            const fresh = pool.filter((x) => !owned.includes(x));
+            const list = fresh.length ? fresh : pool;
+            const id = list[Math.floor(Math.random() * list.length)];
+            const isNew = !owned.includes(id);
+            if (isNew) { owned.push(id); store.set('hasanat.treasures.v1', owned); }
+            return { id, isNew };
+        }
+        return {};
+    },
+    spin() {
+        const st = this.get();
+        if (!this.canSpin(st)) return;
+        if (!(DATA.quran && DATA.tafsir && DATA.stories)) return;
+        this.busy = true;
+        const i = this.pick(st);
+        const slot = WHEEL_SLOTS[i];
+        let start = 0; for (let k = 0; k < i; k++) start += st.fracs[k] * 360;
+        const span = st.fracs[i] * 360;
+        const target = start + span * (0.2 + Math.random() * 0.6);      // pointer is at the top (0deg)
+        const cur = ((st.rot % 360) + 360) % 360;
+        const delta = (360 - target - cur + 720) % 360;
+        const rot = st.rot + 360 * 5 + delta;
+        const g = document.getElementById('wheel-rotor');
+        const btn = document.getElementById('wheel-spin');
+        if (btn) btn.disabled = true;
+        if (g) { g.style.transition = 'transform 4.2s cubic-bezier(.12,.62,.08,1)'; g.style.transform = 'rotate(' + rot + 'deg)'; }
+        const finish = () => {
+            if (!WheelState.busy) return;
+            WheelState.busy = false;
+            const s2 = WheelState.get();
+            s2.rot = rot;
+            s2.spins.push({ slot: slot.id, p: WheelState.payload(slot), done: false, cnt: 0, at: Date.now() });
+            WheelState.save(s2);
+            render();
+        };
+        setTimeout(finish, g ? 4300 : 0);
+    },
+    tap() { const st = this.get(); const sp = st.spins[st.spins.length - 1]; if (!sp || sp.done) return; const slot = WHEEL_SLOTS[sp.slot - 1]; if (sp.cnt < (slot.n || 0)) { sp.cnt++; this.save(st); render(); } },
+    done() {
+        const st = this.get(); const sp = st.spins[st.spins.length - 1];
+        if (!sp || sp.done) return;
+        sp.done = true; this.save(st);
+        const dk = this.dayKey();
+        const g = store.get('hasanat.garden.v1', { lastWater: '' });
+        if (g.lastWater !== dk) { g.lastWater = dk; store.set('hasanat.garden.v1', g); }
+        const sk = store.get('hasanat.streak.v1', { lastDay: '', streak: 0 });
+        if (sk.lastDay !== dk) store.set('hasanat.streak.v1', { lastDay: dk, streak: sk.lastDay === this.yesterdayKey() ? sk.streak + 1 : 1 });
+        render();
+    },
+};
+window.WheelState = WheelState;
+
+function wheelSvg(st) {
+    const R = 150, cx = 160, cy = 160;
+    let a0 = 0, out = '';
+    WHEEL_SLOTS.forEach((s, i) => {
+        const a1 = a0 + st.fracs[i] * 360;
+        const p = (a) => [cx + R * Math.sin(a * Math.PI / 180), cy - R * Math.cos(a * Math.PI / 180)];
+        const [x0, y0] = p(a0), [x1, y1] = p(a1);
+        const large = a1 - a0 > 180 ? 1 : 0;
+        out += `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${s.c}" stroke="#0c1410" stroke-width="2"/>`;
+        const mid = (a0 + a1) / 2;
+        const rad = (m, r) => [cx + r * Math.sin(m * Math.PI / 180), cy - r * Math.cos(m * Math.PI / 180)];
+        const rotT = mid < 180 ? mid - 90 : mid + 90;      // text runs along the radius, never upside down
+        const [lx, ly] = rad(mid, R * (mid < 180 ? 0.60 : 0.60));
+        const [ex, ey] = rad(mid, R * 0.88);
+        const wide = (a1 - a0) >= 40;
+        out += `<text transform="translate(${lx.toFixed(1)},${ly.toFixed(1)}) rotate(${rotT.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="${wide ? 13 : 11}" fill="#fff6dc" font-weight="700" style="paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px">${esc(s.t)}</text>`;
+        out += `<text transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) rotate(${mid.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="${wide ? 22 : 18}">${s.ic}</text>`;
+        a0 = a1;
+    });
+    return `<svg viewBox="0 0 320 320" class="wheel-svg" aria-label="عجلة الحسنات"><g id="wheel-rotor" style="transform-origin:160px 160px;transform:rotate(${st.rot}deg)">${out}<circle cx="160" cy="160" r="16" fill="#0c1410" stroke="#d4af6a" stroke-width="3"/></g></svg>`;
+}
+
+Views.wheel = function () {
+    const st = WheelState.get();
+    const ready = DATA.quran && DATA.tafsir && DATA.stories;
+    const sp = st.spins[st.spins.length - 1];
+    const slot = sp ? WHEEL_SLOTS[sp.slot - 1] : null;
+    const dua = Math.round(WHEEL_DUA_SHARE * 100);
+    let res = '';
+    if (sp) {
+        let body = '';
+        if (slot.kind === 'dhikr') {
+            body = `<p class="wheel-line">${esc(slot.phrase)}</p>
+                <button class="wheel-count" onclick="WheelState.tap()" ${sp.done ? 'disabled' : ''}>${ar(sp.cnt)} / ${ar(slot.n)}</button>`;
+        } else if (slot.kind === 'ayah') {
+            body = `<p class="fadl-text">﴿${esc(sp.p.text)}﴾</p><p class="fadl-src">${esc(sp.p.sura)} · آية ${ar(sp.p.n)}</p>${sp.p.tafsir ? `<p class="wheel-tafsir">${esc(sp.p.tafsir)}</p>` : ''}`;
+        } else if (slot.kind === 'story') {
+            const st0 = DATA.stories[sp.p.i] || DATA.stories[0];
+            body = `<p class="fadl-src">${esc(st0.s)} · ${esc(st0.t)}</p><p class="wheel-story">${esc(st0.x)}</p><p class="wheel-lesson">💡 العبرة: ${esc(st0.l)}</p><p class="note">قصة ${ar(((store.get('hasanat.stories.seen.v1', []).length - 1) % DATA.stories.length) + 1)} من ${ar(DATA.stories.length)} — مش هتتكرر قبل ما تخلّص كل القصص.</p>`;
+        } else if (slot.kind === 'secret') {
+            body = `<p class="wheel-line">اعمل حسنة سرية النهارده ومتقولش لحد عليها. التطبيق هيسجّلها من غير ما يسألك هي إيه، هي بينك وبين ربنا.</p>`;
+        } else if (slot.kind === 'dua') {
+            body = `<p class="wheel-line">ارفع إيدك دلوقتي وادعي لأخوك عمر بالهداية والتوفيق والثبات، ولو دقيقة. ربنا يتقبل منك.</p>`;
+        } else if (slot.kind === 'rare') {
+            const [k, i] = sp.p.id.split(':'); const d = DATA.adhkar[k][parseInt(i, 10)];
+            body = `<p class="fadl-src">${sp.p.isNew ? '💎 كنز جديد دخل مجموعتك' : '💎 كنز عندك قبل كده'}</p><p class="fadl-text">${esc(d.text)}</p><p class="wheel-tafsir">${esc(d.fadl)}</p><a class="mini-btn" href="#/treasures">🗝️ كنوز الأذكار</a>`;
+        }
+        const next = !sp.done ? '' : (st.spins.length < 2
+            ? `<p class="note">اتسجلت ✓ واتسقت الحديقة وزادت مواظبتك 🔥</p><button class="mini-btn is-gold" id="wheel-again" onclick="WheelState.spin()">🎡 لفّة تانية اتفتحت</button>`
+            : `<p class="note">اتسجلت ✓ واتسقت الحديقة وزادت مواظبتك 🔥 — كفاية النهارده، بكرة لفّة جديدة بإذن الله.</p>`);
+        res = `<div class="wheel-result"><h2 class="h2">${slot.ic} ${esc(slot.t)}</h2>${body}
+            ${sp.done ? '' : `<button class="mini-btn is-gold" id="wheel-done" onclick="WheelState.done()">خلصتها ✓</button>`}${next}</div>`;
+    }
+    const canFirst = st.spins.length === 0;
+    const spinBtn = canFirst
+        ? `<button class="mini-btn is-gold wheel-spin" id="wheel-spin" onclick="WheelState.spin()" ${ready ? '' : 'disabled'}>${ready ? '🎡 لفّة النهارده (ببلاش)' : '⏳ لحظة بيجهّز…'}</button>`
+        : (!sp.done && st.spins.length === 1 ? `<p class="note">خلّص حسنتك الأول وبعدها تتفتحلك لفّة تانية 🔒</p>` : '');
+    return `<div class="app">${topbar('عجلة الحسنات')}<div class="view"><div class="panel wheel-panel">
+        <h2 class="h2">🎡 عجلة الحسنات</h2>
+        <div class="wheel-box"><div class="wheel-pointer">▼</div>${wheelSvg(st)}</div>
+        <p class="note">لفّة ببلاش كل يوم، ولفّة تانية بعد ما تخلّص حسنتك. الخانات الأوسع فرصتها أكبر: «ادعي لعمر» ${ar(25)}٪ و«قصة في دقيقة» ${ar(20)}٪ و«حسنة سرية» ${ar(15)}٪ والباقي ${ar(8)}٪ لكل خانة.</p>
+        ${spinBtn}${res}
+        <button class="mini-btn" style="margin-top:12px" onclick="location.hash='#/rx/${esc(st.mood || MoodState.today() || 'grateful')}'">كمل للروشتة</button>
+    </div></div></div>`;
+};
+
+Views.treasures = function () {
+    const owned = store.get('hasanat.treasures.v1', []);
+    let total = 0; ['morning', 'evening', 'ruqyah'].forEach((k) => DATA.adhkar[k].forEach((d) => { if (d.fadl) total++; }));
+    const cards = owned.map((id) => { const [k, i] = id.split(':'); const d = DATA.adhkar[k][parseInt(i, 10)]; return d ? `<div class="treasure"><p class="fadl-text">${esc(d.text)}</p><p class="wheel-tafsir">${esc(d.fadl)}</p></div>` : ''; }).join('');
+    return `<div class="app">${topbar('كنوز الأذكار')}<div class="view"><div class="panel">
+        <h2 class="h2">🗝️ كنوز الأذكار</h2>
+        <p class="note">عندك ${ar(owned.length)} من ${ar(total)} كنز. بتتفتح من خانة «نادرة» في العجلة.</p>
+        ${cards || '<p class="note">لسه مفيش كنوز. لفّ العجلة وجرّب حظك 💎</p>'}
+    </div></div></div>`;
+};
 
 /* ---------- boot ---------- */
 (async function boot() {

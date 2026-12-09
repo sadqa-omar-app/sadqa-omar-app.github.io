@@ -527,3 +527,20 @@ html[data-mood="passionless"] .cd-timer, html[data-mood="passionless"] .topbar-t
 .ripple-dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #ffd966; box-shadow: 0 0 10px 3px #ffd96666; animation: rippleIn 1.2s ease-out; }
 @keyframes rippleIn { 0% { transform: scale(0); opacity: 0; box-shadow: 0 0 0 0 #ffd96688; } 40% { opacity: 1; } 100% { transform: scale(1); box-shadow: 0 0 10px 3px #ffd96655; } }
 .ripple-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+/* عجلة الحسنات */
+.wheel-panel { text-align: center; }
+.wheel-box { position: relative; width: min(320px, 86vw); margin: 8px auto 4px; }
+.wheel-svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
+.wheel-pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); color: var(--gold); font-size: 26px; z-index: 2; text-shadow: 0 2px 6px rgba(0,0,0,.6); line-height: 1; }
+.wheel-spin { font-size: 1.05rem; padding: 12px 22px; margin-top: 10px; }
+.wheel-result { margin-top: 14px; background: var(--panel2); border: 1px solid #2c5341; border-right: 3px solid var(--gold); border-radius: 14px; padding: 14px; text-align: right; }
+.wheel-line { line-height: 2; font-size: 1rem; margin: 6px 0 10px; }
+.wheel-story { line-height: 2; font-size: .92rem; margin: 6px 0 10px; }
+.wheel-tafsir { color: var(--muted); font-size: .85rem; line-height: 1.8; margin: 6px 0 10px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wheel-count { display: block; margin: 8px auto 12px; min-width: 120px; padding: 14px 18px; font-size: 1.4rem; border-radius: 16px; border: 1.5px solid #2c5341; background: linear-gradient(160deg, #17352a, #0f231b); color: #e8d9a0; font-family: inherit; cursor: pointer; }
+.wheel-count:active { transform: scale(.96); }
+.treasure { background: var(--panel2); border-right: 3px solid var(--gold); border-radius: 12px; padding: 10px 12px; margin-top: 10px; text-align: right; }
+a.mini-btn { display: inline-block; text-decoration: none; }
+
+.wheel-lesson { color: #e8d9a0; font-size: .9rem; line-height: 1.9; margin: 6px 0; }
