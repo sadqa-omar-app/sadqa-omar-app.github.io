@@ -355,6 +355,46 @@ const DhikrState = {
 };
 window.DhikrState = DhikrState;
 
+/* ---------- ختمة رمضان: ٣٠ يوم، جزء كل يوم ---------- */
+const Khatma = {
+    KEY: 'hasanat.khatma30.v1',
+    get state() {
+        const hp = hijriParts(new Date());
+        const s = store.get(Khatma.KEY, null);
+        if (!s || s.year !== hp.year || !s.done) return { year: hp.year, done: {} };
+        return s;
+    },
+    done(day) { return !!Khatma.state.done[day]; },
+    toggle(day) {
+        const s = Khatma.state;
+        if (s.done[day]) delete s.done[day]; else s.done[day] = 1;
+        store.set(Khatma.KEY, s);
+        render();
+    },
+    count() { return Object.keys(Khatma.state.done).length; },
+    reset() { const hp = hijriParts(new Date()); store.set(Khatma.KEY, { year: hp.year, done: {} }); render(); },
+    open(day) {
+        const p = juzStartPage(day);
+        if (!p) return;
+        MushafState.page = p;
+        if (location.hash === '#/mushaf') render(); else location.hash = '#/mushaf';
+    },
+};
+let JUZ_PAGES = null;
+function juzStartPage(juz) {
+    if (!DATA.quran || !DATA.quran.pageJuz) return null;
+    if (!JUZ_PAGES) {
+        JUZ_PAGES = {};
+        DATA.quran.pageJuz.forEach((j, i) => { if (!JUZ_PAGES[j]) JUZ_PAGES[j] = i + 1; });
+    }
+    return JUZ_PAGES[juz] || null;
+}
+function juzSurah(juz) {
+    const p = juzStartPage(juz);
+    if (!p || !DATA.tajweed || !DATA.tajweed[p - 1]) return '';
+    return surahName(DATA.tajweed[p - 1][0][0]);
+}
+
 /* ---------- views ---------- */
 function ramadanTarget(now) {
     const times = prayerTimes(now);
@@ -447,6 +487,53 @@ const Views = {
                 <button class="mini-btn" onclick="location.hash='#/audio'">المكتبة الصوتية</button>
             </div>
         </div>`;
+    },
+
+    khatma() {
+        if (!DATA.quran || !DATA.tajweed) return Views.loading();
+        const hp = hijriParts(new Date());
+        const inRamadan = hp.month === 9;
+        const today = inRamadan ? Math.min(30, hp.day) : 0;
+        const done = Khatma.count();
+        const left = 30 - done;
+        let status;
+        if (!inRamadan) status = 'الختمة بتشتغل في رمضان — الخطة جاهزة، والمتابعة هتعد معاك من أول يوم.';
+        else if (done === 30) status = 'خلصت الختمة كلها 🤲 تقبّل الله.';
+        else if (done === today) status = 'ماشي في السكة: خلّصت لحد جزء النهارده.';
+        else if (done > today) status = `متقدم بـ ${ar(done - today)} ${done - today === 1 ? 'جزء' : 'أجزاء'} عن يوم ${ar(today)}.`;
+        else status = `متأخر بـ ${ar(today - done)} ${today - done === 1 ? 'جزء' : 'أجزاء'} عن يوم ${ar(today)} — تقدر تلحق.`;
+        const pct = Math.round((done / 30) * 100);
+        const cells = [];
+        for (let d = 1; d <= 30; d++) {
+            const isDone = Khatma.done(d);
+            const isToday = inRamadan && d === today;
+            const isLate = inRamadan && d < today && !isDone;
+            const cls = 'khatma-day' + (isDone ? ' is-done' : '') + (isToday ? ' is-today' : '') + (isLate ? ' is-late' : '');
+            cells.push(`<div class="${cls}">
+                <button type="button" class="khatma-open" onclick="Khatma.open(${d})" aria-label="افتح الجزء ${ar(d)}">
+                    <span class="kd-day">يوم ${ar(d)}</span>
+                    <span class="kd-juz">الجزء ${ar(d)}</span>
+                    <span class="kd-surah">${esc(juzSurah(d))}</span>
+                </button>
+                <button type="button" class="khatma-check" onclick="Khatma.toggle(${d})" aria-pressed="${isDone}" aria-label="علّم اليوم ${ar(d)}">${isDone ? '✓ خلص' : 'علّم'}</button>
+            </div>`);
+        }
+        return `<div class="app">${topbar('ختمة رمضان')}<div class="view">
+            <div class="panel">
+                <h2 class="h2">ختمة رمضان 🌙</h2>
+                <p class="note" style="margin-top:0">٣٠ يوم، جزء كل يوم — تخلص القرآن كله آخر الشهر.</p>
+                <div class="khatma-stats">
+                    <div class="ks"><span class="ksv">${ar(done)}</span><span class="ksl">خلصت</span></div>
+                    <div class="ks"><span class="ksv">${ar(left)}</span><span class="ksl">فاضل</span></div>
+                    <div class="ks"><span class="ksv">${inRamadan ? ar(today) : '—'}</span><span class="ksl">يوم رمضان</span></div>
+                </div>
+                <div class="dl-bar"><div class="dl-fill" style="width:${pct}%"></div></div>
+                <p class="note">${ar(pct)}٪ من الختمة. ${status}</p>
+                <p class="note">اضغط على اليوم يفتح لك المصحف عند أول صفحة في الجزء. و«علّم» بيسجل إنك خلصت.</p>
+                <button class="mini-btn" onclick="Khatma.reset()">↺ ابدأ الختمة من الأول</button>
+            </div>
+            <div class="panel"><div class="khatma-grid">${cells.join('')}</div></div>
+        </div></div>`;
     },
 
     duas() {
@@ -936,6 +1023,7 @@ const Views = {
                 </div>
             <div class="folder-grid">
                 <button class="folder-card" onclick="location.hash='#/fadl'"><span class="fi">📿</span><span class="ft">فضل رمضان</span><span class="fs">٣٠ يوم آيات وأحاديث وإنجازات</span></button>
+                <button class="folder-card" onclick="location.hash='#/khatma'"><span class="fi">📖</span><span class="ft">ختمة رمضان</span><span class="fs">٣٠ يوم · جزء كل يوم</span></button>
             </div>
             </div>`;
         } else {
@@ -947,6 +1035,7 @@ const Views = {
                 <p class="note">أول ليلة من رمضان هيتفعّل الوضع تلقائيًا: عدّاد الإمساك والإفطار ومتابعة ختمة الشهر (٢٠ صفحة يوميًا).</p>
             <div class="folder-grid">
                 <button class="folder-card" onclick="location.hash='#/fadl'"><span class="fi">📿</span><span class="ft">فضل رمضان</span><span class="fs">٣٠ يوم آيات وأحاديث وإنجازات</span></button>
+                <button class="folder-card" onclick="location.hash='#/khatma'"><span class="fi">📖</span><span class="ft">ختمة رمضان</span><span class="fs">٣٠ يوم · جزء كل يوم</span></button>
             </div>
             </div>`;
         }
@@ -1195,6 +1284,7 @@ function render() {
         case '': html = Views.home(now); break;
         case 'calendar': html = Views.calendar(now); break;
         case 'duas': html = Views.duas(); break;
+        case 'khatma': html = Views.khatma(); break;
         case 'adhkar': html = Views.adhkar(now, arg === 'evening' ? 'evening' : 'morning'); break;
         case 'ruqyah': html = Views.ruqyah(); break;
         case 'mushaf': html = DATA.tajweed ? Views.mushaf(now) : Views.loading(); break;

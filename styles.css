@@ -574,3 +574,20 @@ a.mini-btn { display: inline-block; text-decoration: none; }
 .dua-t { margin:0 0 6px; font-size:.98rem; color:var(--gold); }
 .dua-x { margin:0; font-family:'Amiri Quran', serif; font-size:1.12rem; line-height:2.1; color:#ece7da; }
 .dua-s { margin:8px 0 0; font-size:.74rem; color:var(--muted); line-height:1.6; }
+
+/* ختمة رمضان */
+.khatma-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
+.khatma-stats .ks { background:#122019; border:1px solid #26392d; border-radius:12px; padding:10px 6px; text-align:center; display:flex; flex-direction:column; gap:2px; }
+.khatma-stats .ksv { font-size:1.25rem; font-weight:800; color:var(--gold2); }
+.khatma-stats .ksl { font-size:.72rem; color:var(--muted); }
+.khatma-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.khatma-day { border:1px solid #26392d; border-radius:14px; background:rgb(21 36 27 / .6); padding:10px; display:flex; flex-direction:column; gap:8px; }
+.khatma-day.is-done { border-color:#3f7d5f; background:rgb(28 58 43 / .75); }
+.khatma-day.is-today { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset; }
+.khatma-day.is-late { border-color:#7a3f3f; }
+.khatma-open { background:none; border:0; padding:0; text-align:right; color:inherit; font-family:inherit; cursor:pointer; display:flex; flex-direction:column; gap:3px; }
+.kd-day { font-size:.72rem; color:var(--muted); }
+.kd-juz { font-weight:800; color:var(--gold); font-size:.95rem; }
+.kd-surah { font-size:.78rem; color:#cfe3d6; }
+.khatma-check { border:1px solid #2c4433; background:#0f1c15; color:var(--gold2); border-radius:9px; padding:6px 0; font-family:inherit; font-size:.78rem; font-weight:700; cursor:pointer; }
+.khatma-day.is-done .khatma-check { background:#2f6b4d; color:#eaf6ee; border-color:#3f7d5f; }
