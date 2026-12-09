@@ -362,7 +362,7 @@ const Views = {
         const cd = ar(`${pad2(Math.floor(diff / 3600000))}:${pad2(Math.floor((diff % 3600000) / 60000))}:${pad2(Math.floor((diff % 60000) / 1000))}`);
         const tiles = [
             ['#/wheel', '🎡', 'عجلة الحسنات', 'لفّة كل يوم'],
-            ['#/seerah', '📜', 'مسلسل السيرة', '١٠٠ جزء بالتفصيل'],
+            ['#/seerah', '📜', 'مسلسل السيرة', 'الحلقة ' + ar(SeriesState.get().unlocked)],
             ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
             ['#/challenge', '🎯', 'تحدي اليوم', '٣٠٠ ذكر + صلوات'],
             ['#/secrets', '🤫', 'تحديات الخفاء', 'عمل بينك وبين ربك'],
@@ -650,18 +650,55 @@ const Views = {
     },
 
     seerah() {
-        const done = SeerahState.get();
-        return `<div class="app">${topbar('السيرة النبوية')}<div class="view"><div class="panel">
-            <h2 class="h2">السيرة النبوية — ١٠٠ جزء</h2>
-            <p class="note">من النسب الشريف إلى الوفاة، مستندة لسيرة ابن هشام والرحيق المختوم وزاد المعاد. قرأت ${ar(Object.keys(done).length)} من ${ar(DATA.seerah.titles.length)}.</p>
+        const s = SeriesState.get(), done = SeerahState.get(), T = DATA.seerah.titles;
+        return `<div class="app">${topbar('مسلسل السيرة')}<div class="view"><div class="panel">
+            <h2 class="h2">مسلسل السيرة 📜</h2>
+            <p class="note">أنت الآن في الحلقة ${ar(s.unlocked)} من ${ar(T.length)}. كل حلقة جديدة بتتفتح بذكر بتقوله وبتضغط «قلتها».</p>
+            <button class="mini-btn is-gold" onclick="location.hash='#/seerah/${s.unlocked}'" style="margin:6px 0 10px">▶ كمّل من الحلقة ${ar(s.unlocked)}</button>
             <div class="day-grid" style="grid-template-columns:repeat(4,1fr)">
-                ${DATA.seerah.titles.map((t, i) => {
-                    const n = i + 1, has = !!DATA.seerah.parts[String(n)], read = !!done[n];
-                    return `<button class="day-cell${read ? ' is-done' : ''}${has ? '' : ' is-soon'}" ${has ? `onclick="location.hash='#/seerah/${n}'"` : ''}>
-                        <span class="dc-n">${ar(n)}</span><span class="dc-t2">${esc(t)}</span>
+                ${T.map((t, i) => {
+                    const n = i + 1, open = n <= s.unlocked;
+                    return `<button class="day-cell${done[n] ? ' is-done' : ''}${open ? '' : ' is-soon'}" onclick="location.hash='#/seerah/${n}'">
+                        <span class="dc-n">${open ? ar(n) : '🔒'}</span><span class="dc-t2">${esc(t)}</span>
                     </button>`;
                 }).join('')}
             </div>
+        </div></div></div>`;
+    },
+
+    seriesGate(n) {
+        const s = SeriesState.get(), g = SeriesState.gate(n), t = DATA.seerah.titles[n - 1];
+        const head = `<h2 class="h2">🔒 الحلقة ${ar(n)}: ${esc(t)}</h2>`;
+        if (n > s.unlocked + 1) return `<div class="app">${topbar('مسلسل السيرة')}<div class="view"><div class="panel">${head}
+            <p class="note">الحلقة دي لسه مقفولة. افتح الحلقة ${ar(s.unlocked + 1)} الأول.</p>
+            <button class="mini-btn is-gold" onclick="location.hash='#/seerah/${s.unlocked}'">كمّل من الحلقة ${ar(s.unlocked)}</button></div></div></div>`;
+        if (g.type === 'dua') return `<div class="app">${topbar('مسلسل السيرة')}<div class="view"><div class="panel">${head}
+            <p class="note">الحلقة ${ar(n)} بتتفتح بدعوة من القلب.</p>
+            <div class="series-gate"><div class="sg-text">ادعي لعمر بصدق 🤲</div><p class="note">ادعي له بالهداية والخير بقلبك، وبعدين اضغط.</p></div>
+            <button class="mini-btn is-gold series-go" onclick="Series.doOpen(${n})">دعوت</button></div></div></div>`;
+        const left = g.need - s.count;
+        return `<div class="app">${topbar('مسلسل السيرة')}<div class="view"><div class="panel">${head}
+            <p class="note">قول «${esc(g.text)}» ${ar(g.need)} مرة (${esc(g.name)}). اضغط الزرار مع كل مرة.</p>
+            <button class="series-tap" id="series-tap" onclick="Series.tap(${n})"><span id="series-left">${ar(s.count)} / ${ar(g.need)}</span><small>${esc(g.text)}</small></button>
+            <button class="mini-btn is-gold series-go" id="series-go" onclick="Series.doOpen(${n})" ${left > 0 ? 'disabled' : ''}>قلتها</button></div></div></div>`;
+    },
+
+    seerahPart(n) {
+        const s = SeriesState.get();
+        if (n < 1 || n > DATA.seerah.titles.length) return Views.seerah();
+        if (n > s.unlocked) return Views.seriesGate(n);
+        const t = DATA.seerah.titles[n - 1], x = DATA.seerah.parts[String(n)];
+        if (!x) return Views.seerah();
+        SeerahState.mark(n);
+        const nextBtn = n < DATA.seerah.titles.length ? (n < s.unlocked ? `<button class="mini-btn" onclick="location.hash='#/seerah/${n + 1}'">التالي ›</button>` : `<button class="mini-btn is-gold" onclick="location.hash='#/seerah/${n + 1}'">الحلقة ${ar(n + 1)} 🔒</button>`) : '<span></span>';
+        return `<div class="app">${topbar('مسلسل السيرة')}<div class="view"><div class="panel">
+            <div class="day-nav">
+                ${n > 1 ? `<button class="mini-btn" onclick="location.hash='#/seerah/${n - 1}'">‹ السابق</button>` : '<span></span>'}
+                <span class="day-nav-t">الحلقة ${ar(n)} من ${ar(DATA.seerah.titles.length)}</span>
+                ${nextBtn}
+            </div>
+            <h2 class="h2">${esc(t)}</h2>
+            <div class="reader">${x.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('')}</div>
         </div></div></div>`;
     },
 
@@ -684,20 +721,6 @@ const Views = {
         </div></div></div>`;
     },
 
-    seerahPart(n) {
-        const t = DATA.seerah.titles[n - 1], x = DATA.seerah.parts[String(n)];
-        if (!x) return Views.seerah();
-        SeerahState.mark(n);
-        return `<div class="app">${topbar('السيرة النبوية')}<div class="view"><div class="panel">
-            <div class="day-nav">
-                ${n > 1 && DATA.seerah.parts[String(n - 1)] ? `<button class="mini-btn" onclick="location.hash='#/seerah/${n - 1}'">‹ السابق</button>` : '<span></span>'}
-                <span class="day-nav-t">الجزء ${ar(n)} من ${ar(DATA.seerah.titles.length)}</span>
-                ${n < DATA.seerah.titles.length && DATA.seerah.parts[String(n + 1)] ? `<button class="mini-btn" onclick="location.hash='#/seerah/${n + 1}'">التالي ›</button>` : '<span></span>'}
-            </div>
-            <h2 class="h2">${esc(t)}</h2>
-            <div class="reader">${x.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('')}</div>
-        </div></div></div>`;
-    },
 
     sahaba(key) {
         if (key) {
@@ -945,6 +968,33 @@ const SeerahState = {
     get() { return store.get('hasanat.seerah.v1', {}); },
     mark(n) { const s = this.get(); if (!s[n]) { s[n] = Date.now(); store.set('hasanat.seerah.v1', s); } },
 };
+/* ---------- مسلسل السيرة: gated episodes ---------- */
+const SERIES_TOTAL = 102;
+const SERIES_DHIKR = [['سبحان الله', 'التسبيح'], ['أستغفر الله', 'الاستغفار'], ['اللهم صلِّ وسلِّم على نبينا محمد', 'الصلاة على النبي'], ['لا حول ولا قوة إلا بالله', 'الحوقلة']];
+const SeriesState = {
+    get() { return store.get('hasanat.series.v1', { unlocked: 1, count: 0 }); },
+    save(s) { store.set('hasanat.series.v1', s); },
+    gate(k) { // gate to open episode k (k >= 2)
+        if (k % 10 === 0) return { type: 'dua', need: 1 };
+        const g = k - 1; // 2..6 -> x10, then 20, 30, 40, 50
+        const need = g <= 5 ? 10 : Math.min(50, (g - 4) * 10);
+        const d = SERIES_DHIKR[(k - 2) % 4]; // consecutive episodes never repeat the same dhikr
+        return { type: 'dhikr', need, text: d[0], name: d[1] };
+    },
+    tap() { const s = this.get(), g = this.gate(s.unlocked + 1); if (g.type === 'dhikr' && s.count < g.need) { s.count++; this.save(s); } return s.count; },
+    open() { const s = this.get(), g = this.gate(s.unlocked + 1); if (g.type === 'dhikr' && s.count < g.need) return false; if (s.unlocked < SERIES_TOTAL) { s.unlocked++; s.count = 0; this.save(s); } return true; },
+};
+window.SeriesState = SeriesState;
+const Series = {
+    tap(n) {
+        const g = SeriesState.gate(n); const c = SeriesState.tap();
+        const el = document.getElementById('series-left'); if (el) el.textContent = ar(c) + ' / ' + ar(g.need);
+        if (navigator.vibrate) navigator.vibrate(8);
+        if (c >= g.need) { const b = document.getElementById('series-go'); if (b) b.disabled = false; }
+    },
+    doOpen(n) { if (SeriesState.open()) { location.hash = '#/seerah/' + n; render(); } },
+};
+window.Series = Series;
 window.SeerahState = SeerahState;
 
 const GardenState = {

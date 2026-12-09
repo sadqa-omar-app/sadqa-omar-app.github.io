@@ -553,3 +553,10 @@ a.mini-btn { display: inline-block; text-decoration: none; }
 .top-banner { font-size: 1rem; }
 .hero-appname { font-size: 2.6rem !important; }
 .top-banner { font-size: 1.55rem !important; font-weight: 800; line-height: 1.35; padding-top: 10px; padding-bottom: 10px; }
+.series-tap { display:flex; flex-direction:column; align-items:center; justify-content:center; width:190px; height:190px; margin:14px auto; border-radius:50%; border:2px solid var(--gold); background:radial-gradient(circle at 50% 35%, #24402f, #14251c); color:var(--gold2); font-size:2.2rem; font-weight:800; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+.series-tap:active { transform:scale(.96); }
+.series-tap small { font-size:.9rem; font-weight:600; color:var(--ink); margin-top:6px; padding:0 14px; text-align:center; }
+.series-gate { text-align:center; padding:22px 10px; }
+.sg-text { font-size:1.8rem; font-weight:800; color:var(--gold2); }
+.series-go { display:block; margin:8px auto; min-width:140px; }
+.series-go[disabled] { opacity:.4; }
