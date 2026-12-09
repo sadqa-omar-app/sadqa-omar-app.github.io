@@ -869,7 +869,6 @@ const Views = {
                 </div>
             <div class="folder-grid">
                 <button class="folder-card" onclick="location.hash='#/fadl'"><span class="fi">📿</span><span class="ft">فضل رمضان</span><span class="fs">٣٠ يوم آيات وأحاديث وإنجازات</span></button>
-                <button class="folder-card" onclick="location.hash='#/nasheed'"><span class="fi">🎵</span><span class="ft">أناشيد رمضان</span><span class="fs">١٥ نشيد محفوظ على جهازك</span></button>
             </div>
             </div>`;
         } else {
@@ -881,7 +880,6 @@ const Views = {
                 <p class="note">أول ليلة من رمضان هيتفعّل الوضع تلقائيًا: عدّاد الإمساك والإفطار ومتابعة ختمة الشهر (٢٠ صفحة يوميًا).</p>
             <div class="folder-grid">
                 <button class="folder-card" onclick="location.hash='#/fadl'"><span class="fi">📿</span><span class="ft">فضل رمضان</span><span class="fs">٣٠ يوم آيات وأحاديث وإنجازات</span></button>
-                <button class="folder-card" onclick="location.hash='#/nasheed'"><span class="fi">🎵</span><span class="ft">أناشيد رمضان</span><span class="fs">١٥ نشيد محفوظ على جهازك</span></button>
             </div>
             </div>`;
         }
@@ -1111,7 +1109,6 @@ function render() {
         case 'garden': html = Views.garden(); break;
         case 'secrets': html = Views.secrets(); break;
         case 'ripple': html = Views.ripple(now); break;
-        case 'nasheed': html = Views.nasheed(); break;
         default: html = Views.home(now);
     }
     root.innerHTML = html;
