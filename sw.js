@@ -1,6 +1,6 @@
 'use strict';
 /* صدقة يومية — service worker */
-const VERSION = 'sadqa-v1.1.34';
+const VERSION = 'sadqa-v1.1.35';
 const SHELL = 'sadqa-shell-' + VERSION;
 const RUNTIME = 'sadqa-data-v1';
 const AUDIO = 'hasanat-audio-v1';
@@ -36,9 +36,25 @@ self.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET') return;
     if (url.pathname.endsWith('/manifest.webmanifest')) return; // always straight to network: installed-app icon/name updates read it fresh
     if (url.search.includes('dl=1')) return; // explicit downloads go to network (app queue handles caching)
-    if (url.origin === location.origin && url.pathname.startsWith('/audio/')) {
-        // playback is cache-only: zero data after download
-        e.respondWith(caches.open(AUDIO).then((c) => c.match(url.pathname.slice(1))).then((r) => r || new Response('', { status: 404 })));
+    if (url.origin === location.origin && url.pathname.includes('/audio/')) {
+        // cached audio answered with proper 206 Range responses (Safari needs this); network streaming when not cached
+        const key = url.pathname.slice(url.pathname.indexOf('/audio/') + 1);
+        e.respondWith((async () => {
+            const c = await caches.open(AUDIO);
+            const hit = await c.match(key);
+            if (!hit) return fetch(e.request);
+            const range = e.request.headers.get('range');
+            const blob = await hit.blob();
+            const size = blob.size, type = 'audio/mpeg';
+            if (!range) return new Response(blob, { status: 200, headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' } });
+            const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+            let start = m[1] ? parseInt(m[1], 10) : 0;
+            let end = m[2] ? parseInt(m[2], 10) : size - 1;
+            if (!m[1] && m[2]) { start = Math.max(0, size - parseInt(m[2], 10)); end = size - 1; }
+            if (start >= size || end < start) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
+            end = Math.min(end, size - 1);
+            return new Response(blob.slice(start, end + 1), { status: 206, headers: { 'Content-Type': type, 'Content-Length': String(end - start + 1), 'Content-Range': 'bytes ' + start + '-' + end + '/' + size, 'Accept-Ranges': 'bytes' } });
+        })());
         return;
     }
     if (url.origin === location.origin && url.pathname.startsWith('/data/')) {

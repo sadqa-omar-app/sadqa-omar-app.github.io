@@ -123,6 +123,11 @@ const AudioLib = {
     cache: null, pumping: false,
     state: store.get('hasanat.audio.v2', { parts: {}, finished: {}, paused: false }),
     save() { store.set('hasanat.audio.v2', this.state); },
+    consented() { const s = this.state; return s.consent === true || (s.consent === undefined && (Object.keys(s.finished || {}).length > 0 || Object.keys(s.parts || {}).length > 0)); },
+    cellularBlocked() { const c = navigator.connection; return this.state.wifiOnly !== false && !!c && (c.type === 'cellular' || c.saveData === true); },
+    allow() { this.state.consent = true; this.save(); this.pump(); render(); },
+    decline() { this.state.consent = false; this.save(); render(); },
+    toggleWifi() { this.state.wifiOnly = this.state.wifiOnly === false; this.save(); if (!this.cellularBlocked()) this.pump(); render(); },
     async open() { if (!this.cache) this.cache = await caches.open('hasanat-audio-v1'); return this.cache; },
     doneBytes() {
         let t = 0;
@@ -134,6 +139,7 @@ const AudioLib = {
     },
     allDone() { return AUDIO_SURAHS.every((s) => this.state.finished[s.n]); },
     async pump() {
+        if (!this.consented() || this.cellularBlocked()) return;
         if (this.pumping || this.state.paused || !navigator.onLine) return;
         this.pumping = true;
         try {
@@ -242,7 +248,7 @@ const Player = {
         this.audio.addEventListener('pause', () => this.syncUI());
     },
     play(n) {
-        if (!AudioLib.state.finished[n]) return;
+        if (!AudioLib.state.finished[n] && !navigator.onLine) return;
         const s = AUDIO_SURAHS.find((x) => x.n === n);
         this.current = n; this.currentTitle = surahTitle(n); this.currentArtist = RECITER;
         this.audio.src = 'audio/' + String(n).padStart(3, '0') + '.mp3';
@@ -417,14 +423,26 @@ const Views = {
     dlCard() {
         const done = AudioLib.doneBytes(), total = TOTAL_AUDIO;
         const pct = Math.min(100, (done / total) * 100);
+        if (!AudioLib.consented()) {
+            const declined = AudioLib.state.consent === false;
+            return `<div class="dl-card" id="dl-card">
+                <div class="dl-title"><span>🎧 السور الصوتية للسماع بدون نت</span></div>
+                <div class="dl-sub">${declined ? 'التحميل مش شغال. ' : ''}التحميل حوالي ${ar(mb(total))} ميجا ومش هيبدأ غير لما توافق.</div>
+                <div class="dl-actions">
+                    <button class="mini-btn is-gold" onclick="AudioLib.allow()">⬇ نزّل الآن</button>
+                    <button class="mini-btn ${AudioLib.state.wifiOnly !== false ? 'is-gold' : ''}" onclick="AudioLib.toggleWifi()">${AudioLib.state.wifiOnly !== false ? '✓ على الواي فاي فقط' : 'على أي شبكة'}</button>
+                </div>
+            </div>`;
+        }
         if (AudioLib.allDone())
             return `<div class="dl-card" id="dl-card"><div class="dl-title"><span>🎧 السور الصوتية</span><span>✓</span></div><div class="dl-sub">كل السور (${ar(mb(total))} ميجا) محفوظة على جهازك، تعمل بدون نت.</div></div>`;
         return `<div class="dl-card" id="dl-card">
             <div class="dl-title"><span>تحميل السور الصوتية (${ar(mb(done))} / ${ar(mb(total))} ميجا)</span><span>${ar(Math.round(pct))}٪</span></div>
             <div class="dl-bar"><div class="dl-fill" style="width:${pct}%"></div></div>
-            <div class="dl-sub">${AudioLib.state.paused ? 'التحميل متوقف مؤقتًا.' : navigator.onLine ? 'يحمّل في الخلفية تلقائيًا، مرة واحدة بس وبعدها صفر نت.' : 'مفيش نت دلوقتي، هيكمل أول ما النت يرجع.'}</div>
+            <div class="dl-sub">${AudioLib.state.paused ? 'التحميل متوقف مؤقتًا.' : AudioLib.cellularBlocked() ? 'مستني الواي فاي عشان ما ياكلش من باقة النت.' : navigator.onLine ? 'يحمّل في الخلفية تلقائيًا، مرة واحدة بس وبعدها صفر نت.' : 'مفيش نت دلوقتي، هيكمل أول ما النت يرجع.'}</div>
             <div class="dl-actions">
                 <button class="mini-btn ${AudioLib.state.paused ? 'is-gold' : ''}" onclick="AudioLib.togglePause()">${AudioLib.state.paused ? '▶ استئناف التحميل' : '⏸ إيقاف مؤقت'}</button>
+                <button class="mini-btn ${AudioLib.state.wifiOnly !== false ? 'is-gold' : ''}" onclick="AudioLib.toggleWifi()">${AudioLib.state.wifiOnly !== false ? '✓ واي فاي فقط' : 'أي شبكة'}</button>
                 <button class="mini-btn" onclick="location.hash='#/audio'">المكتبة الصوتية</button>
             </div>
         </div>`;
