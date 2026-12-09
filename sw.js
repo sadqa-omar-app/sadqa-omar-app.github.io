@@ -1,6 +1,6 @@
 'use strict';
 /* صدقة يومية — service worker */
-const VERSION = 'sadqa-v1.1.22';
+const VERSION = 'sadqa-v1.1.23';
 const SHELL = 'sadqa-shell-' + VERSION;
 const RUNTIME = 'sadqa-data-v1';
 const AUDIO = 'hasanat-audio-v1';
@@ -53,10 +53,16 @@ self.addEventListener('fetch', (e) => {
     if (url.origin === location.origin) {
         // shell: cache-first so a fully-preloaded device uses ZERO data; updates land via VERSION bump + ?v= precache
         const pathKey = url.pathname === '/' ? './' : url.pathname.replace(/^\//, '');
+        // network-first with 4s timeout, falls back to cache (offline works); fresh copy refreshes the cache
+        const fromCache = () => caches.match(e.request).then((hit) => hit || caches.match(pathKey));
         e.respondWith(
-            caches.match(e.request)
-                .then((hit) => hit || caches.match(pathKey))
-                .then((hit) => hit || fetch(e.request))
+            Promise.race([
+                fetch(e.request, { cache: 'no-cache' }).then((resp) => {
+                    if (resp && resp.ok) { const cl = resp.clone(); caches.open(SHELL).then((c) => c.put(pathKey, cl)); }
+                    return resp;
+                }),
+                new Promise((_, rej) => setTimeout(rej, 4000))
+            ]).catch(() => fromCache().then((hit) => hit || fetch(e.request)))
         );
         return;
     }

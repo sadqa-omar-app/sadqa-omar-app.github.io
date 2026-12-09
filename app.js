@@ -1365,7 +1365,7 @@ Views.treasures = function () {
     render();
     loadBig().catch(() => {});
     if ('serviceWorker' in navigator) {
-        try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW failed', e); }
+        try { const had = !!navigator.serviceWorker.controller; let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !rl) { rl = true; location.reload(); } }); const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); reg.update().catch(() => {}); } catch (e) { console.warn('SW failed', e); }
     }
     // background audio queue: starts on its own after first load, resumable
     setTimeout(() => AudioLib.pump(), 2500);
