@@ -1363,11 +1363,16 @@ Views.treasures = function () {
     if (m) document.documentElement.dataset.mood = m;
     if (!m && !location.hash) location.hash = '#/mood';
     render();
-    loadBig().catch(() => {});
+    // big data (~7.6 MB) waits until the first screen is idle, or until the user leaves home
+    let bigStarted = false; const startBig = () => { if (bigStarted) return; bigStarted = true; loadBig().catch(() => {}); };
+    window.addEventListener('hashchange', startBig, { once: true });
+    setTimeout(startBig, 7000);
+    if (!['', '#/', '#/mood', '#/wheel', '#/home'].includes(location.hash)) startBig();
+    else window.addEventListener('hashchange', () => { if (!['#/mood', '#/wheel', '#/', ''].includes(location.hash)) startBig(); });
     if ('serviceWorker' in navigator) {
         try { const had = !!navigator.serviceWorker.controller; let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !rl) { rl = true; location.reload(); } }); const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); reg.update().catch(() => {}); } catch (e) { console.warn('SW failed', e); }
     }
     // background audio queue: starts on its own after first load, resumable
-    setTimeout(() => AudioLib.pump(), 2500);
+    setTimeout(() => AudioLib.pump(), 20000);
     window.addEventListener('online', () => { if (!AudioLib.state.paused) AudioLib.pump(); });
 })();
