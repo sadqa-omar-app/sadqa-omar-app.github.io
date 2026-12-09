@@ -382,11 +382,11 @@ const Views = {
             ['#/ramadan', '🌙', 'رمضان', (() => { const hp2 = hijriParts(now); if (hp2.month === 9) return 'إمساك وختمة'; let d2 = new Date(now), dl = 0; while (hijriParts(d2).month !== 9 && dl < 400) { d2.setDate(d2.getDate() + 1); dl++; } return 'باقي ' + ar(dl) + ' يوم'; })()],
         ];
         return `<div class="app">
-            <div class="top-banner">صدقة يومية</div>
+            <div class="top-banner">ادعوا لعمر بالهداية 🤲</div>
             <div class="hero">
                 <img src="icons/kaaba-header.jpg" alt="الكعبة المشرفة ليلًا">
                 <div class="hero-overlay">
-                    <span class="hero-appname">ادعوا لعمر بالهداية</span>
+                    <span class="hero-appname">صدقة يومية</span>
                     <span class="hero-hijri">${esc(hijriFmt.format(now))}</span>
                     <span class="hero-greg">${esc(gregFmt.format(now))}</span>
                     <span class="hero-clock" id="hero-clock" dir="ltr">${esc(clockFmt.format(now))}</span>

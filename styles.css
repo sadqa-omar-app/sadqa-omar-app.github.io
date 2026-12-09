@@ -551,3 +551,5 @@ a.mini-btn { display: inline-block; text-decoration: none; }
 .hero-appname { font-size: 2.5rem !important; line-height: 1.25; }
 .hero-appname { font-size: 3.1rem !important; line-height: 1.2; }
 .top-banner { font-size: 1rem; }
+.hero-appname { font-size: 2.6rem !important; }
+.top-banner { font-size: 1.55rem !important; font-weight: 800; line-height: 1.35; padding-top: 10px; padding-bottom: 10px; }
