@@ -363,15 +363,15 @@ const Views = {
         const tiles = [
             ['#/wheel', '🎡', 'عجلة الحسنات', 'لفّة كل يوم'],
             ['#/seerah', '📜', 'مسلسل السيرة', '١٠٠ جزء بالتفصيل'],
+            ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
+            ['#/challenge', '🎯', 'تحدي اليوم', '٣٠٠ ذكر + صلوات'],
             ['#/calendar', '🗓️', 'التقويم', 'الهجري والميلادي'],
             ['#/adhkar/morning', '🌅', 'أذكار الصباح', 'من الفجر للعصر'],
             ['#/adhkar/evening', '🌇', 'أذكار المساء', 'من العصر للفجر'],
             ['#/ruqyah', '🛡️', 'الرقية الشرعية', 'آيات وأدعية'],
             ['#/mushaf', '📖', 'المصحف', '٦٠٤ صفحات'],
-            ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
             ['#/nawawi', '📜', 'الأربعون', 'النووية بالشرح'],
             ['#/asma', '☝️', 'أسماء الله', 'الحسنى الـ٩٩'],
-            ['#/challenge', '🎯', 'تحدي اليوم', '٣٠٠ ذكر + صلوات'],
             ['#/qibla', '🕋', 'القبلة', 'بوصلة حية'],
             ['#/audio', '🎧', 'السور الصوتية', RECITER],
             ['#/sahaba', '🌟', 'سير الصحابة', '٥ عظماء بسير كاملة'],
@@ -382,7 +382,7 @@ const Views = {
             ['#/ramadan', '🌙', 'رمضان', (() => { const hp2 = hijriParts(now); if (hp2.month === 9) return 'إمساك وختمة'; let d2 = new Date(now), dl = 0; while (hijriParts(d2).month !== 9 && dl < 400) { d2.setDate(d2.getDate() + 1); dl++; } return 'باقي ' + ar(dl) + ' يوم'; })()],
         ];
         return `<div class="app">
-            <div class="top-banner">ادعوا لعمر بالهداية 🤲</div>
+            <div class="top-banner">صدقة يومية</div>
             <div class="hero">
                 <img src="icons/kaaba-header.jpg" alt="الكعبة المشرفة ليلًا">
                 <div class="hero-overlay">
