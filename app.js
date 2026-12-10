@@ -1408,11 +1408,12 @@ const WheelState = {
         }
         if (slot.kind === 'story') {
             const all = DATA.stories;
-            let seen = store.get('hasanat.stories.seen.v1', []).filter((i) => i < all.length);
+            const SK = 'hasanat.stories.seen.v2.' + all.length;
+            let seen = store.get(SK, []).filter((i) => i < all.length);
             if (seen.length >= all.length) seen = [];
             const left = []; for (let i = 0; i < all.length; i++) if (!seen.includes(i)) left.push(i);
             const i = left[Math.floor(Math.random() * left.length)];
-            seen.push(i); store.set('hasanat.stories.seen.v1', seen);
+            seen.push(i); store.set(SK, seen);
             return { i };
         }
         if (slot.kind === 'rare') {
@@ -1509,7 +1510,7 @@ Views.wheel = function () {
             body = `<p class="fadl-text">﴿${esc(sp.p.text)}﴾</p><p class="fadl-src">${esc(sp.p.sura)} · آية ${ar(sp.p.n)}</p>${sp.p.tafsir ? `<p class="wheel-tafsir">${esc(sp.p.tafsir)}</p>` : ''}`;
         } else if (slot.kind === 'story') {
             const st0 = DATA.stories[sp.p.i] || DATA.stories[0];
-            body = `<p class="fadl-src">${esc(st0.s)} · ${esc(st0.t)}</p><p class="wheel-story">${esc(st0.x)}</p><p class="wheel-lesson">💡 العبرة: ${esc(st0.l)}</p><p class="note">قصة ${ar(((store.get('hasanat.stories.seen.v1', []).length - 1) % DATA.stories.length) + 1)} من ${ar(DATA.stories.length)} — مش هتتكرر قبل ما تخلّص كل القصص.</p>`;
+            body = `<p class="fadl-src">${esc(st0.s)} · ${esc(st0.t)}</p><p class="wheel-story">${esc(st0.x)}</p><p class="wheel-lesson">💡 العبرة: ${esc(st0.l)}</p><p class="note">قصة ${ar(((store.get('hasanat.stories.seen.v2.' + DATA.stories.length, []).length - 1) % DATA.stories.length) + 1)} من ${ar(DATA.stories.length)} — مش هتتكرر قبل ما تخلّص كل القصص.</p>`;
         } else if (slot.kind === 'secret') {
             body = `<p class="wheel-line">اعمل حسنة سرية النهارده ومتقولش لحد عليها. التطبيق هيسجّلها من غير ما يسألك هي إيه، هي بينك وبين ربنا.</p>`;
         } else if (slot.kind === 'dua') {
