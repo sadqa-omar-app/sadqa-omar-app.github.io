@@ -8,7 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
-const APP_V = '1.1.42'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
+const APP_V = '1.1.43'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1607,13 +1607,18 @@ const Updater = (() => {
     };
     const force = async () => {
         note('بنجهز التحديث…');
-        try { if (reg) await reg.update(); } catch (_) {}
         try {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            const r = reg || regs[0];
+            if (r) { try { await r.update(); } catch (_) {} }
             const keys = await caches.keys();
             await Promise.all(keys.filter((k) => k !== 'hasanat-audio-v1').map((k) => caches.delete(k)));
-            if (reg) await reg.unregister();
+            // refill the offline shell we just deleted, so the app still opens without internet
+            const w = (r && (r.active || r.waiting || r.installing)) || navigator.serviceWorker.controller;
+            if (w) w.postMessage({ type: 'REFRESH' });
+            await new Promise((res) => setTimeout(res, 1500));
         } catch (_) {}
-        setTimeout(() => { location.href = location.pathname + '?u=' + Date.now() + (location.hash || ''); }, 500);
+        location.href = location.pathname + '?u=' + Date.now() + (location.hash || '');
     };
     return { init, check, force, version: APP_V };
 })();
