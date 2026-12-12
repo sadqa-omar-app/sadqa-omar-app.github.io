@@ -1,9 +1,9 @@
 'use strict';
 /* صدقة يومية — service worker */
-const VERSION = 'sadqa-v1.1.41';
+const VERSION = 'sadqa-v1.1.42';
 const SHELL = 'sadqa-shell-' + VERSION;
-const RUNTIME = 'sadqa-data-v1';
-const AUDIO = 'hasanat-audio-v1';
+const RUNTIME = 'sadqa-data-' + VERSION; // versioned: old content JSONs can no longer pin a device
+const AUDIO = 'hasanat-audio-v1';        // NOT versioned on purpose: keeps the user's downloaded surahs
 const PRECACHE = [
     './', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest',
     'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/kaaba-header.jpg',
@@ -26,14 +26,19 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
     e.waitUntil(
         caches.keys()
-            .then((keys) => Promise.all(keys.filter((k) => k.startsWith('sadqa-shell-') && k !== SHELL).map((k) => caches.delete(k))))
+            .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('sadqa-shell-') && k !== SHELL) || (k.startsWith('sadqa-data-') && k !== RUNTIME)).map((k) => caches.delete(k))))
             .then(() => precache())
             .then(() => self.clients.claim())
     );
 });
+// the page asks the new worker to take over the moment it is installed
+self.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
 self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
     if (e.request.method !== 'GET') return;
+    if (url.pathname.endsWith('/sw.js')) return; // the worker script is never served from cache
     if (url.pathname.endsWith('/manifest.webmanifest')) return; // always straight to network: installed-app icon/name updates read it fresh
     if (url.search.includes('dl=1')) return; // explicit downloads go to network (app queue handles caching)
     if (url.origin === location.origin && url.pathname.includes('/audio/')) {
@@ -58,7 +63,7 @@ self.addEventListener('fetch', (e) => {
         return;
     }
     if (url.origin === location.origin && url.pathname.startsWith('/data/')) {
-        // big content JSONs: cache-first, fetch+cache on miss
+        // content JSONs: served from this version's shell precache, else network then cached in the versioned runtime cache
         e.respondWith(
             caches.match(e.request).then((hit) => hit || fetch(e.request).then((resp) => {
                 if (resp.ok) { const cl = resp.clone(); caches.open(RUNTIME).then((c) => c.put(e.request, cl)); }
@@ -68,9 +73,9 @@ self.addEventListener('fetch', (e) => {
         return;
     }
     if (url.origin === location.origin) {
-        // shell: cache-first so a fully-preloaded device uses ZERO data; updates land via VERSION bump + ?v= precache
+        // shell: stale-while-revalidate so a fully-preloaded device opens with ZERO data and no wait,
+        // while the newest bytes are pulled in the background; a VERSION bump swaps the shell and the page reloads once
         const pathKey = url.pathname === '/' ? './' : url.pathname.replace(/^\//, '');
-        // stale-while-revalidate: instant from cache (zero wait), refreshed in the background; new VERSION swaps shell and the page reloads once
         const fromCache = () => caches.match(e.request).then((hit) => hit || caches.match(pathKey));
         const refresh = fetch(e.request, { cache: 'no-cache' }).then((resp) => {
             if (resp && resp.ok) { const cl = resp.clone(); caches.open(SHELL).then((c) => c.put(pathKey, cl)); }

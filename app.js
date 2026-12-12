@@ -8,6 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
+const APP_V = '1.1.42'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -457,6 +458,7 @@ const Views = {
             </div>
             <button class="share-card" onclick="ShareApp.go()"><span class="sh-i">📤</span><span class="sh-t">شارك التطبيق مع أصحابك<small>بتبعت لهم لينك فقط، مش ملف</small></span></button>
             ${Views.dlCard()}
+            <button class="ver-line" onclick="Updater.force()">الإصدار ${ar(APP_V)} · لو الواجهة مش متحدّثة دوس هنا</button>
             <div class="credit">المواقيت محسوبة على جهازك بطريقة الهيئة المصرية العامة للمساحة لإحداثيات القاهرة.<br>التاريخ الهجري وفق تقويم أم القرى وقد يختلف يومًا عن الإعلان الرسمي.<br>صورة الكعبة: panoramio، رخصة CC BY 3.0، عبر ويكيميديا كومنز.</div>
         </div>` + Player.bar();
     },
@@ -1549,6 +1551,74 @@ Views.treasures = function () {
     </div></div></div>`;
 };
 
+/* ---------- updates ----------
+   A device only moves to a new build when its service worker is replaced and the page reloads.
+   Three things make that happen without the user clearing anything:
+   1. the worker is registered under a versioned script URL, so a device stuck behind an older
+      worker still registers a brand-new script that installs and takes over;
+   2. the page re-checks on every return to the foreground, not only on a cold start;
+   3. a new worker that installs while an old one is in charge is told to skip waiting, and the
+      page reloads once when the new worker claims it.
+   The home screen also shows the build and offers a manual reset (Updater.force) that clears the
+   app's caches only — progress lives in localStorage and the downloaded audio cache is kept. */
+const Updater = (() => {
+    let reg = null, hadCtl = false, last = 0, done = false;
+    const note = (t) => {
+        let el = document.getElementById('upd-note');
+        if (!el) { el = document.createElement('div'); el.id = 'upd-note'; document.body.appendChild(el); }
+        el.textContent = t; el.classList.add('on');
+        clearTimeout(note.t); note.t = setTimeout(() => el.classList.remove('on'), 2800);
+    };
+    const reloadOnce = () => {
+        if (done) return; done = true;
+        try {
+            const t = +(sessionStorage.getItem('sadqa-reload-at') || 0);
+            if (Date.now() - t < 15000) return; // just reloaded: never loop
+            sessionStorage.setItem('sadqa-reload-at', String(Date.now()));
+        } catch (_) {}
+        location.reload();
+    };
+    const check = async (force) => {
+        if (!reg) return;
+        const now = Date.now();
+        if (!force && now - last < 10 * 60 * 1000) return;
+        last = now;
+        try { await reg.update(); } catch (_) {}
+    };
+    const init = async () => {
+        if (!('serviceWorker' in navigator)) return;
+        hadCtl = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (navigator.serviceWorker.controller && hadCtl) reloadOnce();
+        });
+        try {
+            reg = await navigator.serviceWorker.register('sw.js?v=' + APP_V, { updateViaCache: 'none' });
+            reg.addEventListener('updatefound', () => {
+                const nw = reg.installing;
+                if (!nw) return;
+                nw.addEventListener('statechange', () => {
+                    if (nw.state === 'installed' && navigator.serviceWorker.controller) nw.postMessage({ type: 'SKIP_WAITING' });
+                });
+            });
+            check(true);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) check(false); });
+            window.addEventListener('online', () => check(false));
+        } catch (e) { console.warn('SW failed', e); }
+    };
+    const force = async () => {
+        note('بنجهز التحديث…');
+        try { if (reg) await reg.update(); } catch (_) {}
+        try {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter((k) => k !== 'hasanat-audio-v1').map((k) => caches.delete(k)));
+            if (reg) await reg.unregister();
+        } catch (_) {}
+        setTimeout(() => { location.href = location.pathname + '?u=' + Date.now() + (location.hash || ''); }, 500);
+    };
+    return { init, check, force, version: APP_V };
+})();
+window.Updater = Updater;
+
 /* ---------- boot ---------- */
 (async function boot() {
     Player.init();
@@ -1563,9 +1633,7 @@ Views.treasures = function () {
     setTimeout(startBig, 7000);
     if (!['', '#/', '#/mood', '#/wheel', '#/home'].includes(location.hash)) startBig();
     else window.addEventListener('hashchange', () => { if (!['#/mood', '#/wheel', '#/', ''].includes(location.hash)) startBig(); });
-    if ('serviceWorker' in navigator) {
-        try { const had = !!navigator.serviceWorker.controller; let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !rl) { rl = true; location.reload(); } }); const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); reg.update().catch(() => {}); } catch (e) { console.warn('SW failed', e); }
-    }
+    Updater.init();
     // background audio queue: starts on its own after first load, resumable
     setTimeout(() => AudioLib.pump(), 20000);
     window.addEventListener('online', () => { if (!AudioLib.state.paused) AudioLib.pump(); });

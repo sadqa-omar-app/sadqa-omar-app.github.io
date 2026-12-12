@@ -591,3 +591,40 @@ a.mini-btn { display: inline-block; text-decoration: none; }
 .kd-surah { font-size:.78rem; color:#cfe3d6; }
 .khatma-check { border:1px solid #2c4433; background:#0f1c15; color:var(--gold2); border-radius:9px; padding:6px 0; font-family:inherit; font-size:.78rem; font-weight:700; cursor:pointer; }
 .khatma-day.is-done .khatma-check { background:#2f6b4d; color:#eaf6ee; border-color:#3f7d5f; }
+
+/* build line + update toast */
+.ver-line {
+    display: block;
+    width: 100%;
+    margin: 16px 0 4px;
+    padding: 11px 14px;
+    background: rgb(216 183 106 / 0.08);
+    color: #d8b76a;
+    border: 1px dashed rgb(216 183 106 / 0.4);
+    border-radius: 14px;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+    cursor: pointer;
+}
+.ver-line:active { background: rgb(216 183 106 / 0.2); }
+#upd-note {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 20px;
+    margin: 0 auto;
+    width: max-content;
+    max-width: 88%;
+    padding: 11px 18px;
+    border-radius: 999px;
+    background: #15241b;
+    color: #ece7da;
+    font-size: 14px;
+    z-index: 9999;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity .2s, transform .2s;
+    pointer-events: none;
+}
+#upd-note.on { opacity: 1; transform: none; }
