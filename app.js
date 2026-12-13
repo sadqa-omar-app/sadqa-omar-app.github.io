@@ -8,7 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
-const APP_V = '1.1.48'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
+const APP_V = '1.1.49'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -675,7 +675,7 @@ const Views = {
             ['#/ramadan', '🌙', 'رمضان', (() => { const hp2 = hijriParts(now); if (hp2.month === 9) return 'إمساك وختمة'; let d2 = new Date(now), dl = 0; while (hijriParts(d2).month !== 9 && dl < 400) { d2.setDate(d2.getDate() + 1); dl++; } return 'باقي ' + ar(dl) + ' يوم'; })()],
         ];
         return `<div class="app">
-            <div class="top-banner">ادعوا لعمر بالهداية 🤲</div>
+            <div class="top-banner">ادعوا لعمر بالهداية ${wheelIcon(2)}</div>
             <div class="open-row">
                 <span class="open-streak-cap">أيام متتالية بيفتح التطبيق</span>
                 <button type="button" class="open-streak" onclick="location.hash='#/garden'" aria-label="أيام فتح التطبيق المتتالية">
@@ -701,7 +701,7 @@ const Views = {
             </div>
             <div class="salawat-strip">﴿إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ ۚ يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا﴾<br>اللهم صلِّ وسلم وبارك على نبينا محمد ﷺ</div>
             <div class="tiles">
-                ${tiles.map(([h, i, t, s]) => `<button class="tile" onclick="location.hash='${h}'"><span class="ti">${i}</span><span class="tt">${t}</span><span class="ts">${s}</span></button>`).join('')}
+                ${tiles.map(([h, i, t, s]) => `<button class="tile" onclick="location.hash='${h}'"><span class="ti">${h === '#/wheel' ? wheelMark() : i}</span><span class="tt">${t}</span><span class="ts">${s}</span></button>`).join('')}
             </div>
             <button class="share-card" onclick="ShareApp.go()"><span class="sh-i">📤</span><span class="sh-t">شارك التطبيق مع أصحابك<small>بتبعت لهم لينك فقط، مش ملف</small></span></button>
             ${Views.dlCard()}
@@ -1797,6 +1797,23 @@ const WheelState = {
 };
 window.WheelState = WheelState;
 
+const WHEEL_ICONS = [
+    '<circle cx="12" cy="11" r="6.5" stroke-dasharray="1 2.4"/><path d="M12 17.5v3m-1 1h2"/>',
+    '<path d="M12 20c-3-2-6-2-7-5L2.5 9.5l2-1 3 4V7.5a1.4 1.4 0 1 1 2.8 0v4m1.7 8.5c3-2 6-2 7-5l2.5-5.5-2-1-3 4V7.5a1.4 1.4 0 1 0-2.8 0v4"/>',
+    '<path d="M12 14a5 5 0 1 0-5-5c0 2.4 2 5 5 5Zm0 0v7m0-3s-2-3-5-3m5 3s2-3 5-3m-7-7a2 2 0 0 1 2-2"/>',
+    '<path d="M12 3c1.4 4.5 4.5 7.6 9 9-4.5 1.4-7.6 4.5-9 9-1.4-4.5-4.5-7.6-9-9 4.5-1.4 7.6-4.5 9-9Z"/>',
+    '<path d="M6 4h11a2 2 0 0 1 2 2v1H9v12H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 15h9a2 2 0 0 0 2-2v-1H9m2-5h5m-5 2h3"/>',
+    '<path d="M3 12c5-7 13-7 18 0-5 7-13 7-18 0Zm2 7L19 5M10 10a3 3 0 0 0 4 4"/>',
+    '<path d="M12 20 4 12a4.5 4.5 0 0 1 6.5-6L12 7.4 13.5 6A4.5 4.5 0 0 1 20 12Z"/>',
+    '<path d="M3 9l4-5h10l4 5-9 11Zm0 0h18M8 9l4 11 4-11m-8 0 4-5 4 5"/>',
+];
+function wheelIcon(id, x, y, size) {
+    const pos = size ? `x="${x}" y="${y}" width="${size}" height="${size}"` : '';
+    return `<svg ${pos} class="${size ? 'wheel-slice-icon' : 'app-inline-icon'}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="${size ? '#fff7df' : 'currentColor'}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${WHEEL_ICONS[id - 1]}</svg>`;
+}
+function wheelMark() {
+    return '<svg class="app-inline-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M6 6l12 12M6 18 18 6"/><circle cx="12" cy="12" r="2" fill="#162720"/></svg>';
+}
 function wheelSvg(st) {
     const R = 150, cx = 160, cy = 160;
     let a0 = 0, out = '';
@@ -1809,11 +1826,12 @@ function wheelSvg(st) {
         const mid = (a0 + a1) / 2;
         const rad = (m, r) => [cx + r * Math.sin(m * Math.PI / 180), cy - r * Math.cos(m * Math.PI / 180)];
         const rotT = mid < 180 ? mid - 90 : mid + 90;      // text runs along the radius, never upside down
-        const [lx, ly] = rad(mid, R * (mid < 180 ? 0.60 : 0.60));
-        const [ex, ey] = rad(mid, R * 0.88);
+        const [lx, ly] = rad(mid, 68);
+        const [ex, ey] = rad(mid, 135);
         const wide = (a1 - a0) >= 40;
-        out += `<text transform="translate(${lx.toFixed(1)},${ly.toFixed(1)}) rotate(${rotT.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="${wide ? 13 : 11}" fill="#fff6dc" font-weight="700" style="paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px">${esc(s.t)}</text>`;
-        out += `<text transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) rotate(${mid.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="${wide ? 22 : 18}">${s.ic}</text>`;
+        const iconSize = wide ? 18 : 16;
+        out += `<text class="wheel-slice-label" direction="rtl" transform="translate(${lx.toFixed(1)},${ly.toFixed(1)}) rotate(${rotT.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="${wide ? 12 : 10.5}" fill="#fff6dc" font-weight="700" style="paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:1.6px">${esc(s.t)}</text>`;
+        out += wheelIcon(s.id, (ex - iconSize / 2).toFixed(1), (ey - iconSize / 2).toFixed(1), iconSize);
         a0 = a1;
     });
     return `<svg viewBox="0 0 320 320" class="wheel-svg" aria-label="عجلة الحسنات"><g id="wheel-rotor" style="transform-origin:160px 160px;transform:rotate(${st.rot}deg)">${out}<circle cx="160" cy="160" r="16" fill="#0c1410" stroke="#d4af6a" stroke-width="3"/></g></svg>`;
@@ -1845,17 +1863,17 @@ Views.wheel = function () {
             body = `<p class="fadl-src">${sp.p.isNew ? '💎 كنز جديد دخل مجموعتك' : '💎 كنز عندك قبل كده'}</p><p class="fadl-text">${esc(d.text)}</p><p class="wheel-tafsir">${esc(d.fadl)}</p><a class="mini-btn" href="#/treasures">🗝️ كنوز الأذكار</a>`;
         }
         const next = !sp.done ? '' : (st.spins.length < 2
-            ? `<p class="note">اتسجلت ✓ واتسقت الحديقة وزادت مواظبتك 🔥</p><button class="mini-btn is-gold" id="wheel-again" onclick="WheelState.spin()">🎡 لفّة تانية اتفتحت</button>`
+            ? `<p class="note">اتسجلت ✓ واتسقت الحديقة وزادت مواظبتك 🔥</p><button class="mini-btn is-gold" id="wheel-again" onclick="WheelState.spin()">${wheelMark()} لفّة تانية اتفتحت</button>`
             : `<p class="note">اتسجلت ✓ واتسقت الحديقة وزادت مواظبتك 🔥 — كفاية النهارده، بكرة لفّة جديدة بإذن الله.</p>`);
-        res = `<div class="wheel-result"><h2 class="h2">${slot.ic} ${esc(slot.t)}</h2>${body}
+        res = `<div class="wheel-result"><h2 class="h2">${wheelIcon(slot.id)} ${esc(slot.t)}</h2>${body}
             ${sp.done ? '' : `<button class="mini-btn is-gold" id="wheel-done" onclick="WheelState.done()">خلصتها ✓</button>`}${next}</div>`;
     }
     const canFirst = st.spins.length === 0;
     const spinBtn = canFirst
-        ? `<button class="mini-btn is-gold wheel-spin" id="wheel-spin" onclick="WheelState.spin()" ${ready ? '' : 'disabled'}>${ready ? '🎡 لفّة النهارده (ببلاش)' : '⏳ لحظة بيجهّز…'}</button>`
+        ? `<button class="mini-btn is-gold wheel-spin" id="wheel-spin" onclick="WheelState.spin()" ${ready ? '' : 'disabled'}>${ready ? wheelMark() + ' لفّة النهارده (ببلاش)' : 'لحظة بيجهّز…'}</button>`
         : (!sp.done && st.spins.length === 1 ? `<p class="note">خلّص حسنتك الأول وبعدها تتفتحلك لفّة تانية 🔒</p>` : '');
     return `<div class="app">${topbar('عجلة الحسنات')}<div class="view"><div class="panel wheel-panel">
-        <h2 class="h2">🎡 عجلة الحسنات</h2>
+        <h2 class="h2">${wheelMark()} عجلة الحسنات</h2>
         <div class="wheel-box"><div class="wheel-pointer">▼</div>${wheelSvg(st)}</div>
         <p class="note">لفّة ببلاش كل يوم، ولفّة تانية بعد ما تخلّص حسنتك. الخانات الأوسع فرصتها أكبر: «ادعي لعمر» ${ar(25)}٪ و«قصة في دقيقة» ${ar(20)}٪ و«حسنة سرية» ${ar(15)}٪ والباقي ${ar(8)}٪ لكل خانة.</p>
         ${spinBtn}${res}
