@@ -8,7 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
-const APP_V = '1.1.46'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
+const APP_V = '1.1.47'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -400,7 +400,6 @@ const AudioLib = {
                 if (!resp.ok) continue;
                 const buf = await resp.arrayBuffer();
                 await this.cache.put(f, new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } }));
-                if (f.startsWith('audio/mood')) { const k = ['distracted','anxious','grateful','sad','passionless'][parseInt(f.slice(10, 11), 10) - 1]; if (k) { MoodAudio.have[k] = true; MoodAudio.save(); } }
                 if (f.startsWith('audio/n')) { const nn = parseInt(f.slice(8, -4), 10); NasheedLib.state.done[nn] = true; NasheedLib.save(); }
             }
         } catch (e) { console.warn('pump stopped', e); }
@@ -447,7 +446,7 @@ const AudioLib = {
     togglePause() { this.state.paused = !this.state.paused; this.save(); if (!this.state.paused) this.pump(); render(); },
 };
 
-const EXTRA_AUDIO = ['audio/mood1.mp3', 'audio/mood2.mp3', 'audio/mood3.mp3', 'audio/mood4.mp3', 'audio/mood5.mp3', 'audio/sfx-page.mp3', 'audio/sfx-wind.mp3', 'audio/n1.mp3', 'audio/n2.mp3', 'audio/n3.mp3', 'audio/n4.mp3', 'audio/n5.mp3', 'audio/n6.mp3', 'audio/n7.mp3', 'audio/n8.mp3', 'audio/n9.mp3', 'audio/n10.mp3', 'audio/n11.mp3', 'audio/n12.mp3', 'audio/n13.mp3', 'audio/n14.mp3', 'audio/n15.mp3'];
+const EXTRA_AUDIO = ['audio/sfx-page.mp3', 'audio/sfx-wind.mp3', 'audio/n1.mp3', 'audio/n2.mp3', 'audio/n3.mp3', 'audio/n4.mp3', 'audio/n5.mp3', 'audio/n6.mp3', 'audio/n7.mp3', 'audio/n8.mp3', 'audio/n9.mp3', 'audio/n10.mp3', 'audio/n11.mp3', 'audio/n12.mp3', 'audio/n13.mp3', 'audio/n14.mp3', 'audio/n15.mp3'];
 const NASHEEDS = [
     { n: 1, title: 'نشيد رمضان ١', note: 'The_Mountain · Pixabay', bytes: 861039 },
     { n: 2, title: 'نشيد رمضان ٢', note: 'The_Mountain · Pixabay', bytes: 1166777 },
@@ -486,7 +485,7 @@ const Player = {
     audio: new Audio(), current: null,
     init() {
         this.audio.addEventListener('timeupdate', () => this.updateSeek());
-        this.audio.addEventListener('ended', () => this.next());
+        this.audio.addEventListener('ended', () => { if (this.current === 'file' && this.audio.src === MoodQuiet.url) { this.stop(); render(); } else this.next(); });
         this.audio.addEventListener('play', () => this.syncUI());
         this.audio.addEventListener('pause', () => this.syncUI());
     },
@@ -655,7 +654,6 @@ const Views = {
         const cd = ar(`${pad2(Math.floor(diff / 3600000))}:${pad2(Math.floor((diff % 3600000) / 60000))}:${pad2(Math.floor((diff % 60000) / 1000))}`);
         const tiles = [
             ['#/wheel', '🎡', 'عجلة الحسنات', 'لفّة كل يوم'],
-            ['#/mood', '💚', 'حاسس بإيه دلوقتي؟', 'روشتة إيمانية على قد حالك'],
             ['#/seerah', '📜', 'مسلسل السيرة', 'الحلقة ' + ar(SeriesState.get().unlocked)],
             ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
             ['#/challenge', '🎯', 'تحدي اليوم', (() => { const n = Math.max(0, ...Object.keys(CH_GOALS).map((k) => Streaks.alive(k))); return n > 0 ? '🔥 ' + ar(n) + ' ' + dayWord(n) + ' مواظبة' : '٣٠٠ ذكر + صلوات'; })()],
@@ -1023,20 +1021,28 @@ const Views = {
 
     rx(key) {
         const m = DATA.moods.find((x) => x.key === key) || DATA.moods[0];
-        const have = MoodAudio.have[m.key];
-        return `<div class="app mood-${esc(m.key)}">${topbar('روشتة إيمانية')}<div class="view"><div class="panel" style="border-color:${m.hue}">
+        const card = MoodCards.current(m.key);
+        const title = `آية للحالة: ${m.label}`;
+        return `<div class="app mood-${esc(m.key)}">${topbar('روشتة إيمانية')}<div class="view"><div class="panel mood-reading" style="border-color:${m.hue}">
             <h2 class="h2">${m.icon} لما يكون قلبك ${esc(m.label)}</h2>
-            <p class="fadl-text" style="border-color:${m.hue}">${esc(m.ayah)}</p>
-            <p class="fadl-src">${esc(m.ref)}</p>
-            <h2 class="h2" style="margin-top:14px">معناها لقلبك</h2>
-            <p class="rx-tafsir">${esc(m.tafsir)}</p>
-            <h2 class="h2" style="margin-top:14px">دعاء الحالة</h2>
-            <p class="fadl-text" style="border-color:${m.hue}">${esc(m.dua)}</p>
-            <div class="rx-audio">
-                ${have
-                    ? `<button class="mini-btn is-gold" onclick="Player.playFile('audio/mood${DATA.moods.indexOf(m) + 1}.mp3','روشتة: ${esc(m.label)}','هدوء للقلب')">▶ اسمع دقيقتين هدوء</button>`
-                    : `<button class="mini-btn" onclick="MoodAudio.grab('${m.key}')">⬇ نزّل المقطع الهادي (مرة واحدة)</button>`}
+            <section class="mood-recommendation" aria-live="polite" aria-atomic="true">
+                <h3 class="mood-section-title">${esc(title)}</h3>
+                <p class="fadl-text mood-verse" style="border-color:${m.hue}">﴿${esc(card.text)}﴾</p>
+                <p class="fadl-src">سورة ${esc(card.surah)} · الآية ${ar(card.ref.split(':')[1])}</p>
+                <h3 class="mood-section-title">المعنى ببساطة</h3>
+                <p class="rx-tafsir">${esc(card.meaning)}</p>
+                <h3 class="mood-section-title">دعاء مناسب للحالة</h3>
+                <p class="fadl-text mood-dua">${esc(card.dua)}</p>
+                <p class="note" style="margin:0 0 .65rem">دعاء بصياغة عامة، مش حديث منقول.</p>
+            </section>
+            <button class="mini-btn is-gold mood-next" onclick="MoodCards.advance('${m.key}'); document.querySelector('.mood-next')?.focus()">آية ودعاء تانيين</button>
+            <div class="rx-audio mood-audio">
+                <strong>دقيقتين هدوء</strong>
+                <p class="note">${esc(MoodQuiet.label(m.key))} · من غير موسيقى أو تنزيل، ويشتغل من غير نت.</p>
+                <button class="mini-btn" onclick="MoodQuiet.play('${m.key}')">شغّل الصوت الهادي</button>
+                <p class="note" id="mood-audio-status" role="status"></p>
             </div>
+            <button class="mini-btn" onclick="location.hash='#/mood'">اختار إحساس تاني</button>
             <button class="mini-btn" onclick="location.hash='#/'" style="margin-top:10px">كمل للتطبيق</button>
         </div></div></div>` + Player.bar();
     },
@@ -1332,33 +1338,87 @@ const FadlState = {
     },
 };
 window.FadlState = FadlState;
+/* Quran text from the app's verified Uthmani corpus, compared against Quran.com by verse key.
+   Short explanations checked against al-Tafsir al-Muyassar; duas below are original general duas. */
+const MOOD_CARDS = {"distracted":[{"ref":"13:28","surah":"الرعد","text":"ٱلَّذِينَ ءَامَنُوا۟ وَتَطْمَئِنُّ قُلُوبُهُم بِذِكْرِ ٱللَّهِ ۗ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ","meaning":"ربنا يبيّن إن قلوب المؤمنين بتلاقي السكينة في ذكره. لما ذهنك يتشتت، ممكن ترجع لذكر بسيط وتاخد وقتك فيه.","dua":"اللهم اجمع قلبي على ذكرك، واهدني لما ينفعني، وارزقني سكينة في يومي."},{"ref":"20:114","surah":"طه","text":"فَتَعَٰلَى ٱللَّهُ ٱلْمَلِكُ ٱلْحَقُّ ۗ وَلَا تَعْجَلْ بِٱلْقُرْءَانِ مِن قَبْلِ أَن يُقْضَىٰٓ إِلَيْكَ وَحْيُهُۥ ۖ وَقُل رَّبِّ زِدْنِى عِلْمًۭا","meaning":"ربنا نهى نبيّه ﷺ عن الاستعجال في تلقّي الوحي، وأمره يسأله زيادة العلم. خُد من الآية معنى التمهّل، واطلب من ربنا يعلّمك اللي ينفعك.","dua":"يا رب ارزقني فهمًا نافعًا وصبرًا على التعلّم، وبارك لي في اللي بتعلّمه."},{"ref":"73:8","surah":"المزمل","text":"وَٱذْكُرِ ٱسْمَ رَبِّكَ وَتَبَتَّلْ إِلَيْهِ تَبْتِيلًۭا","meaning":"ربنا يأمر نبيّه ﷺ بذكر اسمه والإقبال عليه بإخلاص في العبادة. وسط الزحمة، جرّب تخصّص لحظة للذكر من غير ما تعمل حاجة تانية معاها.","dua":"اللهم أعنّي أخلص لك في عبادتي، وأقبل عليك بقلب حاضر."},{"ref":"23:2","surah":"المؤمنون","text":"ٱلَّذِينَ هُمْ فِى صَلَاتِهِمْ خَٰشِعُونَ","meaning":"من صفات المؤمنين المفلحين الخشوع في الصلاة: القلب يحضر والجوارح تسكن. لو سرحت، ارجع للِّي بتقوله بهدوء.","dua":"يا رب ارزقني خشوعًا في صلاتي، وردّ قلبي إليك كل ما يسرح."},{"ref":"7:204","surah":"الأعراف","text":"وَإِذَا قُرِئَ ٱلْقُرْءَانُ فَٱسْتَمِعُوا۟ لَهُۥ وَأَنصِتُوا۟ لَعَلَّكُمْ تُرْحَمُونَ","meaning":"الآية بتأمر بالاستماع والإنصات لما القرآن يتقري، رجاء رحمة ربنا. ممكن تخلي لنفسك دقيقة تسمع فيها من غير مشتتات.","dua":"اللهم ارزقني حسن الاستماع لكلامك، وافتح لي باب فهمه والعمل بيه."}],"anxious":[{"ref":"65:3","surah":"الطلاق","text":"وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ ۚ وَمَن يَتَوَكَّلْ عَلَى ٱللَّهِ فَهُوَ حَسْبُهُۥٓ ۚ إِنَّ ٱللَّهَ بَٰلِغُ أَمْرِهِۦ ۚ قَدْ جَعَلَ ٱللَّهُ لِكُلِّ شَىْءٍۢ قَدْرًۭا","meaning":"الآية بتذكّر إن الرزق ممكن ييجي من باب ما كنتش متوقعه، وإن الله يكفي من توكّل عليه. خُد بالسبب اللي تقدر عليه، وفوّض الباقي لربنا.","dua":"يا رب يسّر لي أسباب الخير، وارزقني رزقًا طيبًا، واهدّي قلبي وأنا باخد بالأسباب."},{"ref":"2:286","surah":"البقرة","text":"لَا يُكَلِّفُ ٱللَّهُ نَفْسًا إِلَّا وُسْعَهَا ۚ لَهَا مَا كَسَبَتْ وَعَلَيْهَا مَا ٱكْتَسَبَتْ ۗ رَبَّنَا لَا تُؤَاخِذْنَآ إِن نَّسِينَآ أَوْ أَخْطَأْنَا ۚ رَبَّنَا وَلَا تَحْمِلْ عَلَيْنَآ إِصْرًۭا كَمَا حَمَلْتَهُۥ عَلَى ٱلَّذِينَ مِن قَبْلِنَا ۚ رَبَّنَا وَلَا تُحَمِّلْنَا مَا لَا طَاقَةَ لَنَا بِهِۦ ۖ وَٱعْفُ عَنَّا وَٱغْفِرْ لَنَا وَٱرْحَمْنَآ ۚ أَنتَ مَوْلَىٰنَا فَٱنصُرْنَا عَلَى ٱلْقَوْمِ ٱلْكَٰفِرِينَ","meaning":"ربنا ما بيكلّفش النفس إلا باللي تقدر عليه. وفي آخر الآية دعاء بالعفو والمغفرة والرحمة، وبطلب المعونة في اللي يشقّ علينا.","dua":"اللهم خفّف عني ما يثقلني، وارزقني عونك على اللي أقدر عليه، وعافيتك فيما لا أملك."},{"ref":"3:173","surah":"آل عمران","text":"ٱلَّذِينَ قَالَ لَهُمُ ٱلنَّاسُ إِنَّ ٱلنَّاسَ قَدْ جَمَعُوا۟ لَكُمْ فَٱخْشَوْهُمْ فَزَادَهُمْ إِيمَٰنًۭا وَقَالُوا۟ حَسْبُنَا ٱللَّهُ وَنِعْمَ ٱلْوَكِيلُ","meaning":"لما المؤمنين اتخوّفوا من عدو اجتمع لهم، زادهم الكلام إيمان وقالوا إن ربنا كافيهم. الآية بتجمع بين الثبات والتوكّل رغم الخوف.","dua":"يا رب ثبّت قلبي لما أخاف، وارزقني القرار الصح، واحفظني من شرّ اللي لا أعلمه."},{"ref":"9:51","surah":"التوبة","text":"قُل لَّن يُصِيبَنَآ إِلَّا مَا كَتَبَ ٱللَّهُ لَنَا هُوَ مَوْلَىٰنَا ۚ وَعَلَى ٱللَّهِ فَلْيَتَوَكَّلِ ٱلْمُؤْمِنُونَ","meaning":"ربنا يأمر نبيّه ﷺ يقول إن اللي يصيبنا هو اللي قدّره الله، وإنه مولانا. المؤمن يتوكّل عليه وهو بيعمل اللي في وسعه.","dua":"اللهم أعنّي أعمل اللي في وسعي، وهب لي الرضا بقضائك، وامنحني هدوءًا وقت الانتظار."},{"ref":"29:60","surah":"العنكبوت","text":"وَكَأَيِّن مِّن دَآبَّةٍۢ لَّا تَحْمِلُ رِزْقَهَا ٱللَّهُ يَرْزُقُهَا وَإِيَّاكُمْ ۚ وَهُوَ ٱلسَّمِيعُ ٱلْعَلِيمُ","meaning":"مخلوقات كتير ما بتدّخرش رزقها، وربنا بيرزقها وبيرزقنا. الآية بتذكّرنا بمَن بيده الرزق، من غير ما تخلّينا نسيب السعي.","dua":"يا رب اكفني همّ الرزق، وافتح لي بابًا حلالًا، وبارك لي في القليل والكثير."}],"grateful":[{"ref":"14:7","surah":"إبراهيم","text":"وَإِذْ تَأَذَّنَ رَبُّكُمْ لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ ۖ وَلَئِن كَفَرْتُمْ إِنَّ عَذَابِى لَشَدِيدٌۭ","meaning":"موسى عليه السلام يذكّر قومه بوعد ربنا بالزيادة لمن شكر، ويحذّرهم من جحود النعمة. افتكر نعمة محددة النهارده واحمد ربنا عليها.","dua":"اللهم زدني شكرًا وحمدًا، وعلّمني أستعمل نعمك في اللي يرضيك."},{"ref":"16:53","surah":"النحل","text":"وَمَا بِكُم مِّن نِّعْمَةٍۢ فَمِنَ ٱللَّهِ ۖ ثُمَّ إِذَا مَسَّكُمُ ٱلضُّرُّ فَإِلَيْهِ تَجْـَٔرُونَ","meaning":"كل نعمة عندنا من ربنا، وإليه بنلجأ وقت الضر. خلي دعاءك حاضر في الرخاء زي ما هو حاضر وقت الشدة.","dua":"يا رب لك الحمد على النعم اللي شايفها واللي ما انتبهتش لها، فلا تجعلني أنسى فضلك."},{"ref":"31:12","surah":"لقمان","text":"وَلَقَدْ ءَاتَيْنَا لُقْمَٰنَ ٱلْحِكْمَةَ أَنِ ٱشْكُرْ لِلَّهِ ۚ وَمَن يَشْكُرْ فَإِنَّمَا يَشْكُرُ لِنَفْسِهِۦ ۖ وَمَن كَفَرَ فَإِنَّ ٱللَّهَ غَنِىٌّ حَمِيدٌۭ","meaning":"من الحكمة اللي أعطاها ربنا للقمان إنه أمره بالشكر. نفع الشكر بيرجع للإنسان نفسه، وربنا غني وحميد.","dua":"اللهم ارزقني حكمة أعرف بيها قيمة نعمك، واجعل شكري صادقًا في كلامي وعملي."},{"ref":"27:40","surah":"النمل","text":"قَالَ ٱلَّذِى عِندَهُۥ عِلْمٌۭ مِّنَ ٱلْكِتَٰبِ أَنَا۠ ءَاتِيكَ بِهِۦ قَبْلَ أَن يَرْتَدَّ إِلَيْكَ طَرْفُكَ ۚ فَلَمَّا رَءَاهُ مُسْتَقِرًّا عِندَهُۥ قَالَ هَٰذَا مِن فَضْلِ رَبِّى لِيَبْلُوَنِىٓ ءَأَشْكُرُ أَمْ أَكْفُرُ ۖ وَمَن شَكَرَ فَإِنَّمَا يَشْكُرُ لِنَفْسِهِۦ ۖ وَمَن كَفَرَ فَإِنَّ رَبِّى غَنِىٌّۭ كَرِيمٌۭ","meaning":"لما سليمان عليه السلام شاف العرش عنده، نسب النعمة لفضل ربنا وشافها اختبارًا للشكر. النعمة فرصة تفتكر المُنعِم وتعمل بيها خير.","dua":"يا رب لما توسّع عليّ، خلّيني أنسب الفضل ليك وأشارك غيري من الخير اللي رزقتني بيه."},{"ref":"55:13","surah":"الرحمن","text":"فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ","meaning":"الآية بتخاطب الإنس والجن وتذكّرهم بنعم ربهم. جرّب تسمّي نعمة صغيرة بتعدّي عليها كل يوم من غير ما تاخد بالك.","dua":"اللهم افتح عينيّ على نعمك في التفاصيل الصغيرة، وارزقني دوام الحمد عليها."}],"sad":[{"ref":"94:5","surah":"الشرح","text":"فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا","meaning":"ربنا يطمّن نبيّه ﷺ إن مع الضيق يسرًا. الآية بتفتح باب الرجاء، من غير ما تطلب منك تنكر اللي موجعك.","dua":"يا رب اجعل لي مع ضيقي يسرًا، وارزقني صبرًا ورحمة وأنا باعدّي اليوم ده."},{"ref":"12:86","surah":"يوسف","text":"قَالَ إِنَّمَآ أَشْكُوا۟ بَثِّى وَحُزْنِىٓ إِلَى ٱللَّهِ وَأَعْلَمُ مِنَ ٱللَّهِ مَا لَا تَعْلَمُونَ","meaning":"يعقوب عليه السلام شكا همّه وحزنه لربنا ورجا رحمته. ممكن تدعي وتقول لربنا باللي في قلبك من غير ما تتظاهر إنك بخير.","dua":"اللهم أنت تعلم ما أحزنني، فخفّف عني وارزقني الصحبة الطيبة والعون."},{"ref":"39:53","surah":"الزمر","text":"۞ قُلْ يَٰعِبَادِىَ ٱلَّذِينَ أَسْرَفُوا۟ عَلَىٰٓ أَنفُسِهِمْ لَا تَقْنَطُوا۟ مِن رَّحْمَةِ ٱللَّهِ ۚ إِنَّ ٱللَّهَ يَغْفِرُ ٱلذُّنُوبَ جَمِيعًا ۚ إِنَّهُۥ هُوَ ٱلْغَفُورُ ٱلرَّحِيمُ","meaning":"ربنا ينادي اللي أسرفوا على نفسهم ألّا ييأسوا من رحمته. باب المغفرة مفتوح لمن تاب ورجع، مهما كان اللي فات.","dua":"يا رب اغفر لي اللي فات، وأعنّي أرجع إليك، وارزقني أملًا في رحمتك."},{"ref":"21:87","surah":"الأنبياء","text":"وَذَا ٱلنُّونِ إِذ ذَّهَبَ مُغَٰضِبًۭا فَظَنَّ أَن لَّن نَّقْدِرَ عَلَيْهِ فَنَادَىٰ فِى ٱلظُّلُمَٰتِ أَن لَّآ إِلَٰهَ إِلَّآ أَنتَ سُبْحَٰنَكَ إِنِّى كُنتُ مِنَ ٱلظَّٰلِمِينَ","meaning":"يونس عليه السلام نادى ربنا في الظلمات بالتوحيد والتسبيح واعترف بخطئه. الآية بتذكّرنا إن باب الدعاء مفتوح حتى في أشد الضيق.","dua":"اللهم لا تتركني للضيق، ويسّر لي التوبة، وافتح لي من فضلك باب فرج."},{"ref":"2:153","surah":"البقرة","text":"يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ ٱسْتَعِينُوا۟ بِٱلصَّبْرِ وَٱلصَّلَوٰةِ ۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ","meaning":"ربنا يوجّه المؤمنين يستعينوا بالصبر والصلاة، ويطمّنهم إنه مع الصابرين. ممكن تبدأ باستعانة بسيطة على قد طاقتك.","dua":"يا رب أعنّي بالصبر والصلاة، وارزقني قوّة أطلب بيها المساعدة لما أحتاجها."}],"passionless":[{"ref":"53:39","surah":"النجم","text":"وَأَن لَّيْسَ لِلْإِنسَٰنِ إِلَّا مَا سَعَىٰ","meaning":"الآية بتربط أجر الإنسان بسعيه. لو البداية تقيلة عليك، افتكر إن خطوة صغيرة تقدر تعملها النهارده هي سعي ليك.","dua":"يا رب بارك في سعيي ولو كان قليلًا، وأعنّي أبدأ من غير ما أنتظر الحماس."},{"ref":"29:69","surah":"العنكبوت","text":"وَٱلَّذِينَ جَٰهَدُوا۟ فِينَا لَنَهْدِيَنَّهُمْ سُبُلَنَا ۚ وَإِنَّ ٱللَّهَ لَمَعَ ٱلْمُحْسِنِينَ","meaning":"ربنا يعد اللي يجاهدوا في سبيله بالهداية لطرق الخير، ويبيّن إنه مع المحسنين. الطريق بيتفتح بالسعي والصبر، مش بالحماس وحده.","dua":"اللهم دلّني على خير أقدر أداوم عليه، وثبّتني لما البداية تبقى صعبة."},{"ref":"99:7","surah":"الزلزلة","text":"فَمَن يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًۭا يَرَهُۥ","meaning":"حتى الخير اللي وزنه صغير جدًا، صاحبه هيشوفه. متستصغرش كلمة طيبة أو ذكر قلته بصدق.","dua":"يا رب تقبّل مني العمل الصغير، وبارك فيه، وخلّيني ما أستصغرش فرصة للخير."},{"ref":"2:148","surah":"البقرة","text":"وَلِكُلٍّۢ وِجْهَةٌ هُوَ مُوَلِّيهَا ۖ فَٱسْتَبِقُوا۟ ٱلْخَيْرَٰتِ ۚ أَيْنَ مَا تَكُونُوا۟ يَأْتِ بِكُمُ ٱللَّهُ جَمِيعًا ۚ إِنَّ ٱللَّهَ عَلَىٰ كُلِّ شَىْءٍۢ قَدِيرٌۭ","meaning":"في سياق الكلام عن القبلة، ربنا يدعونا للمبادرة بالخيرات ويذكّرنا إنه هيجمعنا يوم القيامة. اختار خيرًا قريب منك وابدا بيه.","dua":"اللهم وفّقني أسبق نفسي لعمل خير النهارده، وأخلص لك النية فيه."},{"ref":"11:115","surah":"هود","text":"وَٱصْبِرْ فَإِنَّ ٱللَّهَ لَا يُضِيعُ أَجْرَ ٱلْمُحْسِنِينَ","meaning":"ربنا يأمر نبيّه ﷺ بالصبر، ويؤكد إنه ما بيضيّعش أجر المحسنين. حتى لو مش شايف نتيجة دلوقتي، الإحسان عند ربنا له أجره.","dua":"يا رب أعنّي أُحسن حتى لما ما أشوفش نتيجة سريعة، وارزقني الصبر والثبات."}]};
+const MoodCards = {
+    KEY: 'hasanat.moodcards.v1',
+    current(key) {
+        const n = (store.get(this.KEY, {}) || {})[key];
+        const cards = MOOD_CARDS[key];
+        return cards[Number.isInteger(n) && n >= 0 && n < cards.length ? n : 0];
+    },
+    next(key) {
+        if (!Object.hasOwn(MOOD_CARDS, key)) return;
+        const positions = store.get(this.KEY, {}) || {}, n = positions[key];
+        positions[key] = Number.isInteger(n) && n >= 0 ? (n + 1) % MOOD_CARDS[key].length : 0;
+        store.set(this.KEY, positions);
+    },
+    advance(key) { this.next(key); render(); },
+};
+window.MoodCards = MoodCards;
 const MoodState = {
     dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
     today() { const s = store.get('hasanat.mood.v1', null); return s && s.day === this.dayKey() ? s.mood : null; },
     pick(key) {
         store.set('hasanat.mood.v1', { day: this.dayKey(), mood: key });
         document.documentElement.dataset.mood = key;
-        location.hash = '#/rx/' + key;
+        MoodCards.next(key);
+        if (location.hash === '#/rx/' + key) render();
+        else location.hash = '#/rx/' + key;
     },
 };
 window.MoodState = MoodState;
 
-const MoodAudio = {
-    have: store.get('hasanat.moodaudio.v1', {}),
-    save() { store.set('hasanat.moodaudio.v1', this.have); },
-    file(key) { const i = DATA.moods.findIndex((m) => m.key === key); return 'audio/mood' + (i + 1) + '.mp3'; },
-    async grab(key) {
-        if (!navigator.onLine) return;
-        const c = await caches.open('hasanat-audio-v1');
-        const f = this.file(key);
-        const resp = await fetch(f + '?dl=1');
-        if (!resp.ok) return;
-        const buf = await resp.arrayBuffer();
-        await c.put(f, new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } }));
-        this.have[key] = true; this.save(); render();
+/* Original procedural nature sound: a filtered, slowly modulated noise bed, no third-party recording.
+   Generated in memory only on a user's tap; no network request and no audio download. */
+const MoodQuiet = {
+    sounds: {
+        distracted: ['هوا هادي', 0.025, 0.44, 0.020],
+        anxious: ['مطر خفيف', 0.12, 0.73, 0.012],
+        grateful: ['خرير مية خفيف', 0.075, 0.34, 0.11],
+        sad: ['موج هادي', 0.038, 0.60, 0.085],
+        passionless: ['نسيم الصبح', 0.051, 0.48, 0.046],
+    },
+    url: null, key: null,
+    label(key) { return this.sounds[key][0]; },
+    make(key) {
+        const [ , smooth, texture, swell] = this.sounds[key];
+        const rate = 12000, seconds = 120, count = rate * seconds;
+        const buf = new ArrayBuffer(44 + count * 2), v = new DataView(buf);
+        const ascii = (p, text) => { for (let i = 0; i < text.length; i++) v.setUint8(p+i, text.charCodeAt(i)); };
+        ascii(0, 'RIFF'); v.setUint32(4, 36 + count * 2, true); ascii(8, 'WAVE'); ascii(12, 'fmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+        ascii(36, 'data'); v.setUint32(40, count * 2, true);
+        let seed = 2166136261, soft = 0, hush = 0;
+        for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
+        for (let i = 0; i < count; i++) {
+            seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+            const noise = (seed >>> 0) / 2147483648 - 1, t = i / rate;
+            soft += smooth * (noise - soft);
+            hush += 0.008 * (soft - hush);
+            const fade = Math.max(0, Math.min(1, t / 2.6, (seconds - t) / 4));
+            const waves = .58 + .27 * Math.sin(t * Math.PI * 2 * swell) + .12 * Math.sin(t * 1.91);
+            v.setInt16(44 + i*2, Math.round((soft * (1-texture) + hush*texture) * waves * fade * 11500), true);
+        }
+        return new Blob([buf], { type: 'audio/wav' });
+    },
+    play(key) {
+        if (!Object.hasOwn(this.sounds, key)) return;
+        try {
+            if (this.key !== key || !this.url) {
+                if (this.url) URL.revokeObjectURL(this.url);
+                this.url = URL.createObjectURL(this.make(key)); this.key = key;
+            }
+            Player.playFile(this.url, this.label(key), 'دقيقتين هدوء · صدقة يومية');
+        } catch {
+            const message = $('#mood-audio-status');
+            if (message) message.textContent = 'الصوت مش متاح على الجهاز ده.';
+        }
     },
 };
-window.MoodAudio = MoodAudio;
+window.MoodQuiet = MoodQuiet;
 
 const SeerahState = {
     get() { return store.get('hasanat.seerah.v1', {}); },
@@ -1908,6 +1968,7 @@ window.Updater = Updater;
     });
     const m = MoodState.today();
     if (m) document.documentElement.dataset.mood = m;
+    if (!m && !location.hash) location.hash = '#/mood';
     render();
     OpenMilestones.banner();
     OpenMilestones.show();

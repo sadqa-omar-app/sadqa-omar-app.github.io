@@ -6,7 +6,7 @@
 <title>صدقة يومية</title>
 <meta name="description" content="مواقيت الصلاة والأذكار والمصحف والسور الصوتية، يعمل بالكامل بدون إنترنت بعد أول تحميل">
 <meta name="theme-color" content="#0c1410">
-<meta name="app-version" content="1.1.46">
+<meta name="app-version" content="1.1.47">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png?v=2">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=1.1.46">
+<link rel="stylesheet" href="styles.css?v=1.1.47">
 <style>
 #open-week {
     box-sizing: border-box; inline-size: min(23rem, calc(100% - 2rem)); max-block-size: calc(100% - 2rem);
@@ -97,6 +97,14 @@ div.app .top-banner { font-size: clamp(1.58rem, 6vw, 1.7rem) !important; }
 #open-week-banner[data-milestone="60"] { background: #213d53; border-color: #92d8f9; }
 #open-week-banner[data-milestone="90"] { background: #502f47; border-color: #ffd985; }
 #open-week-banner[data-milestone="30"] { background: linear-gradient(105deg,#243e31,#67502c,#243e31); }
+
+.mood-reading .mood-section-title { font-size: 1rem; color: #f2d59a; margin: .9rem 0 .4rem; font-weight: 700; }
+.mood-reading .mood-verse { font-family: 'Amiri Quran', serif; font-size: 1.25rem; line-height: 1.95; }
+.mood-reading .rx-tafsir, .mood-reading .mood-dua { line-height: 1.7; }
+.mood-reading .mood-next { display: block; width: 100%; min-height: 2.75rem; }
+.mood-reading .mood-audio { margin: .9rem 0 .6rem; padding: .8rem; background: #10231b; border: 1px solid #314a3d; border-radius: 1rem; }
+.mood-reading .mood-audio .note { margin: .3rem 0 .55rem; }
+.mood-reading .mood-audio .note:empty { display: none; }
 </style>
 </head>
 <body>
@@ -111,6 +119,6 @@ div.app .top-banner { font-size: clamp(1.58rem, 6vw, 1.7rem) !important; }
     <p id="open-week-next" class="week-next"></p>
     <form method="dialog"><button autofocus>كمّل يومك</button></form>
 </dialog>
-<script src="app.js?v=1.1.46" defer></script>
+<script src="app.js?v=1.1.47" defer></script>
 </body>
 </html>
