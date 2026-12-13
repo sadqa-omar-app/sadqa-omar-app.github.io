@@ -8,7 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
-const APP_V = '1.1.45'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
+const APP_V = '1.1.46'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -153,6 +153,107 @@ const AppStreak = {
         const lastDay = parts ? parts[0] + '-' + parts[1] + '-' + parts[2] : '';
         store.set(this.KEY, lastDay ? { lastDay, streak: n, best: n, recovered: n } : { lastDay: '', streak: 0, best: 0 });
         return { days: n };
+    },
+};
+
+/* Milestones for actual app use. The display counter includes starter credit and is separate.
+   Of the older aggregate open streak, only its last saved date is used for this tracker. */
+const OPEN_MILESTONES = {
+    7: ['مبروك! كملت أسبوع', 'فتحت التطبيق ٧ أيام ورا بعض.',
+        'كمّل، الجنة تستاهل. وافتكر عمر في دعائك', 2, 1, 'بطل الأسبوع'],
+    14: ['ما شاء الله! كملت أسبوعين', 'فتحت التطبيق ١٤ يوم ورا بعض.',
+        'كل يوم رجعت فيه كان خطوة. خليك ثابت ولو بذكر بسيط، الجنة تستاهل إنك تكمّل. وادعي لعمر بالهداية والثبات', 4, 3, 'بطل الأسبوعين'],
+    21: ['عاش! كملت ٣ أسابيع', 'فتحت التطبيق ٢١ يوم ورا بعض.',
+        '٣ أسابيع من المواظبة، يوم ورا يوم. خلّي لك ذكر ترجع له حتى في الأيام الزحمة. الجنة تستاهل، وربنا يثبّتك. وخد لحظة تدعي لعمر بالهداية والقبول', 5, 4, 'بطل الـ٣ أسابيع'],
+    30: ['ما شاء الله! كملت شهر كامل', 'فتحت التطبيق ٣٠ يوم ورا بعض.',
+        'من خطوة صغيرة لـ٣٠ يوم من المواظبة. خلّي لك كل يوم وقت للذكر، ولو دقيقة، وابدأ شهر جديد بنفس الهمة. الجنة تستاهل، وربنا يتقبّل منك. وافتكر عمر في دعائك وادعيله بالهداية والثبات وحُسن الخاتمة', 6, 5, 'بطل الشهر'],
+    60: ['يا بطل! شهرين من المواظبة', 'فتحت التطبيق ٦٠ يوم ورا بعض.',
+        '٦٠ يوم من الرجوع ولو في يوم طويل أو مزدحم. حافظ على الحاجات الصغيرة اللي قدرت تثبت عليها، واختار ذكر بسيط تكمّل بيه الشهر الجاي. الجنة تستاهل، وربنا يبارك لك في وقتك. وادعي لعمر بالهداية والثبات وحُسن الخاتمة', 7, 6, 'بطل الشهرين'],
+    90: ['ما شاء الله! ٣ شهور من المواظبة', 'فتحت التطبيق ٩٠ يوم ورا بعض.',
+        'تلات شهور بدأت بفتحة واحدة. خليك ماشي خطوة بخطوة، وخلي الذكر عادة ترجع لها حتى لو اليوم اتقلب عليك. فرحتك بالنهارده بداية لطريق أطول، والجنة تستاهل. ربنا يتقبّل منك ويعينك على الاستمرار، وافتكر عمر في دعوة صادقة بالهداية والثبات وحُسن الخاتمة', 8, 7, 'بطل الـ٣ شهور'],
+};
+const OpenMilestones = {
+    KEY: 'hasanat.openmilestones.v1',
+    recover(savedOpen) {
+        if (store.get(this.KEY, null)) return;
+        const today = DayKey.today(), days = new Set();
+        const add = (k) => {
+            const c = DayKey.canon(k);
+            if (c && DayKey.same(c, DayKey.shift(c, 0)) && !DayKey.isAfter(c, today)) days.add(c);
+        };
+        const read = (n) => store.get('hasanat.' + n + '.v1', null) || {};
+        const addStamp = (at) => { if (typeof at === 'number' && at > 0 && Number.isFinite(at)) add(DayKey.of(new Date(at))); };
+        add(today); // current verified visit
+        add(savedOpen.lastDay); // the aggregate open number is NOT evidence of extra dates
+        add(read('challenge').day);
+        add(read('garden').lastWater);
+        add(read('mood').day);
+        add(read('wheel').day);
+        Object.keys(read('secrets')).forEach(add);
+        Object.values(read('seerah')).forEach(addStamp);
+        Object.values(read('cstreak')).forEach((r) => { if (r) add(r.lastDay); });
+        Object.values(read('dhikr')).forEach((r) => { if (r) add(r.day); });
+        const deeds = read('deeds');
+        if (Array.isArray(deeds)) deeds.forEach((d) => { if (d) addStamp(d.at); });
+        const old = read('streak'); // this counter advanced only from challenge/wheel activity, without starter credit
+        if (Number.isSafeInteger(old.streak) && DayKey.canon(old.lastDay) && !DayKey.isAfter(old.lastDay, today)) {
+            for (let i = 0; i < Math.min(old.streak, 10000); i++) add(DayKey.shift(old.lastDay, -i));
+        }
+        let proved = 1;
+        while (days.has(DayKey.canon(DayKey.shift(today, -proved)))) proved++;
+        store.set(this.KEY, { lastDay: today, days: Math.min(90, proved), celebrated: 0 });
+        const current = AppStreak.get();
+        // Merge with the display after counting this open. Keep every higher balance and don't add fictitious dates.
+        if (DayKey.same(current.lastDay, today) && proved > Math.max(OPEN_MIN, Number(current.streak) || 0)) {
+            store.set(AppStreak.KEY, { ...current, streak: proved, best: Math.max(Number(current.best) || 0, proved), recovered: proved });
+        }
+    },
+    track() {
+        const today = DayKey.today();
+        const prev = store.get(this.KEY, null) || { lastDay: '', days: 0 };
+        if (prev.celebrated === 90 || DayKey.same(prev.lastDay, today) || DayKey.isAfter(prev.lastDay, today)) return;
+        const days = DayKey.same(prev.lastDay, today) ? (prev.days || 1)
+            : DayKey.same(prev.lastDay, DayKey.shift(today, -1)) ? Math.min(90, (prev.days || 1) + 1) : 1;
+        store.set(this.KEY, { lastDay: today, days, celebrated: prev.celebrated || 0, awardedDay: prev.awardedDay });
+    },
+    banner() {
+        const prev = store.get(this.KEY, null);
+        const today = DayKey.today();
+        const item = prev && DayKey.same(prev.lastDay, today) && (prev.days > (prev.celebrated || 0) || DayKey.same(prev.awardedDay, today)) && OPEN_MILESTONES[prev.days];
+        const banner = $('#open-week-banner');
+        banner.hidden = !item;
+        if (item) {
+            banner.dataset.milestone = prev.days;
+            $('#open-week-badge').textContent = item[5];
+        } else {
+            const dialog = $('#open-week');
+            if (dialog.open) dialog.close();
+        }
+    },
+    show() {
+        if (document.hidden) return;
+        const prev = store.get(this.KEY, null);
+        if (!prev || prev.days <= (prev.celebrated || 0) || !DayKey.same(prev.lastDay, DayKey.today())) return;
+        const item = OPEN_MILESTONES[prev.days];
+        const dialog = $('#open-week');
+        if (!item || !dialog || dialog.open || typeof dialog.showModal !== 'function') return;
+        const [title, detail, next, balloons, fires] = item;
+        dialog.dataset.milestone = prev.days;
+        $('#open-week-title').textContent = title;
+        $('#open-week-detail').textContent = detail;
+        $('#open-week-next').textContent = next;
+        const art = (n, kind) => Array.from({ length: n }, (_, i) => {
+            const el = document.createElement('span');
+            el.className = kind;
+            const icon = document.getElementById('milestone-' + kind);
+            el.append(icon.content.cloneNode(true));
+            el.style.setProperty('--i', i);
+            return el;
+        });
+        $('#open-week-balloons').replaceChildren(...art(balloons, 'week-balloon'));
+        $('#open-week-fires').replaceChildren(...art(fires, 'week-fire'));
+        dialog.showModal();
+        store.set(this.KEY, { ...prev, celebrated: prev.days, awardedDay: prev.lastDay });
     },
 };
 
@@ -554,6 +655,7 @@ const Views = {
         const cd = ar(`${pad2(Math.floor(diff / 3600000))}:${pad2(Math.floor((diff % 3600000) / 60000))}:${pad2(Math.floor((diff % 60000) / 1000))}`);
         const tiles = [
             ['#/wheel', '🎡', 'عجلة الحسنات', 'لفّة كل يوم'],
+            ['#/mood', '💚', 'حاسس بإيه دلوقتي؟', 'روشتة إيمانية على قد حالك'],
             ['#/seerah', '📜', 'مسلسل السيرة', 'الحلقة ' + ar(SeriesState.get().unlocked)],
             ['#/ayah', '✨', 'آية اليوم', 'مع التفسير'],
             ['#/challenge', '🎯', 'تحدي اليوم', (() => { const n = Math.max(0, ...Object.keys(CH_GOALS).map((k) => Streaks.alive(k))); return n > 0 ? '🔥 ' + ar(n) + ' ' + dayWord(n) + ' مواظبة' : '٣٠٠ ذكر + صلوات'; })()],
@@ -1236,7 +1338,7 @@ const MoodState = {
     pick(key) {
         store.set('hasanat.mood.v1', { day: this.dayKey(), mood: key });
         document.documentElement.dataset.mood = key;
-        location.hash = WheelState.spunToday() ? '#/rx/' + key : '#/wheel';
+        location.hash = '#/rx/' + key;
     },
 };
 window.MoodState = MoodState;
@@ -1523,7 +1625,6 @@ const WHEEL_DUA_SHARE = 0.25;
 const WheelState = {
     dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
     yesterdayKey() { const y = new Date(Date.now() - 86400000); return y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate(); },
-    /* fractions of the wheel per slot: ادعي لعمر is exactly 25%, the other seven share 75% by mood */
     /* fixed odds (Omar): ادعي لعمر 25%, قصة في دقيقة 20%, حسنة سرية 15%; the other five share 40% evenly (8% each) */
     fracs() {
         const fixed = WHEEL_SLOTS.reduce((t, x) => t + (x.fixed || 0), 0);
@@ -1534,14 +1635,12 @@ const WheelState = {
         const dk = this.dayKey();
         let st = store.get('hasanat.wheel.v1', null);
         if (!st || st.day !== dk) {
-            const mood = MoodState.today();
-            st = { day: dk, mood: mood || '', fracs: this.fracs(mood), spins: [], rot: (st && st.rot) ? st.rot % 360 : 0 };
+            st = { day: dk, fracs: this.fracs(), spins: [], rot: (st && st.rot) ? st.rot % 360 : 0 };
             store.set('hasanat.wheel.v1', st);
         }
         return st;
     },
     save(st) { store.set('hasanat.wheel.v1', st); },
-    spunToday() { const st = store.get('hasanat.wheel.v1', null); return !!(st && st.day === this.dayKey() && st.spins.length); },
     canSpin(st) { return !this.busy && (st.spins.length === 0 || (st.spins.length === 1 && st.spins[0].done)); },
     busy: false,
     pick(st) {
@@ -1688,7 +1787,6 @@ Views.wheel = function () {
         <div class="wheel-box"><div class="wheel-pointer">▼</div>${wheelSvg(st)}</div>
         <p class="note">لفّة ببلاش كل يوم، ولفّة تانية بعد ما تخلّص حسنتك. الخانات الأوسع فرصتها أكبر: «ادعي لعمر» ${ar(25)}٪ و«قصة في دقيقة» ${ar(20)}٪ و«حسنة سرية» ${ar(15)}٪ والباقي ${ar(8)}٪ لكل خانة.</p>
         ${spinBtn}${res}
-        <button class="mini-btn" style="margin-top:12px" onclick="location.hash='#/rx/${esc(st.mood || MoodState.today() || 'grateful')}'">كمل للروشتة</button>
     </div></div></div>`;
 };
 
@@ -1781,22 +1879,46 @@ window.Updater = Updater;
     Player.init();
     await loadCore();
     Streaks.recover();
-    AppStreak.recover();
+    let lastBeforeOpen = AppStreak.get();
     AppStreak.open();
+    if (!document.hidden) {
+        OpenMilestones.recover(lastBeforeOpen);
+        OpenMilestones.track();
+    }
     /* the app can sit open in the background overnight: coming back on a later day counts that day too */
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;
-        if (DayKey.same(AppStreak.get().lastDay, DayKey.today())) return;
-        AppStreak.open();
+        const saved = AppStreak.get();
+        const newDay = !DayKey.same(saved.lastDay, DayKey.today());
+        if (newDay) { lastBeforeOpen = saved; AppStreak.open(); }
+        OpenMilestones.recover(lastBeforeOpen);
+        OpenMilestones.track();
+        OpenMilestones.banner();
+        if (!newDay) {
+            const sameDayNum = document.querySelector('.open-streak-num');
+            if (sameDayNum) sameDayNum.textContent = ar(AppStreak.live());
+            OpenMilestones.show();
+            return;
+        }
         const num = document.querySelector('.open-streak-num');
         if (num) num.textContent = ar(AppStreak.live());
         const [v] = route();
         if (v === '' || v === 'garden' || v === 'challenge') render();
+        OpenMilestones.show();
     });
     const m = MoodState.today();
     if (m) document.documentElement.dataset.mood = m;
-    if (!m && !location.hash) location.hash = '#/mood';
     render();
+    OpenMilestones.banner();
+    OpenMilestones.show();
+    let milestoneDay = DayKey.today();
+    // Expire the previous badge even when the app stays in the foreground all night.
+    setInterval(() => {
+        const day = DayKey.today();
+        if (day === milestoneDay) return;
+        milestoneDay = day;
+        OpenMilestones.banner();
+    }, 1000);
     // big data (~7.6 MB) waits until the first screen is idle, or until the user leaves home
     let bigStarted = false; const startBig = () => { if (bigStarted) return; bigStarted = true; loadBig().catch(() => {}); };
     window.addEventListener('hashchange', startBig, { once: true });
