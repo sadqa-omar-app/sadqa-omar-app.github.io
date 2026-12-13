@@ -8,7 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
-const APP_V = '1.1.47'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
+const APP_V = '1.1.48'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1013,7 +1013,7 @@ const Views = {
             <h1 class="mood-q">قلبك حاسس بإيه دلوقتي؟</h1>
             <p class="note">اختار حالتك، وهنجهزلك روشتة إيمانية على قدها</p>
             <div class="mood-grid">
-                ${DATA.moods.map((m) => `<button class="mood-card" style="--mh:${m.hue}" onclick="MoodState.pick('${m.key}')"><span class="mi">${m.icon}</span><span class="mt">${esc(m.label)}</span></button>`).join('')}
+                ${DATA.moods.map((m) => `<button class="mood-card" style="--mh:${m.hue}" onclick="MoodState.pick('${m.key}')"><span class="mi">${moodIcon(m.key)}</span><span class="mt">${esc(m.label)}</span></button>`).join('')}
             </div>
             <button class="mini-btn" onclick="location.hash='#/'">تخطي، كمل للتطبيق</button>
         </div></div></div>`;
@@ -1024,7 +1024,7 @@ const Views = {
         const card = MoodCards.current(m.key);
         const title = `آية للحالة: ${m.label}`;
         return `<div class="app mood-${esc(m.key)}">${topbar('روشتة إيمانية')}<div class="view"><div class="panel mood-reading" style="border-color:${m.hue}">
-            <h2 class="h2">${m.icon} لما يكون قلبك ${esc(m.label)}</h2>
+            <h2 class="h2 mood-reading-title">${moodIcon(m.key)}<span>لما يكون قلبك ${esc(m.label)}</span></h2>
             <section class="mood-recommendation" aria-live="polite" aria-atomic="true">
                 <h3 class="mood-section-title">${esc(title)}</h3>
                 <p class="fadl-text mood-verse" style="border-color:${m.hue}">﴿${esc(card.text)}﴾</p>
@@ -1357,6 +1357,18 @@ const MoodCards = {
     advance(key) { this.next(key); render(); },
 };
 window.MoodCards = MoodCards;
+/* Offline icons; shape and color are independent of the device's emoji fonts. */
+const MOOD_ICONS = {
+    distracted: ['#a7cbff', '<path d="M4 8h12a2.5 2.5 0 1 0-2.5-2.5M3 12h16a2 2 0 1 1-2 2M6 16h6a2 2 0 1 1-2 2"/>'],
+    anxious: ['#8fe4eb', '<path d="M2 9c2.5-3 5.5-3 8 0s5.5 3 8 0c1-1 2-1.5 4-1.5M2 14c2.5-3 5.5-3 8 0s5.5 3 8 0c1-1 2-1.5 4-1.5M2 19c2.5-3 5.5-3 8 0s5.5 3 8 0c1-1 2-1.5 4-1.5"/>'],
+    grateful: ['#ffbcd2', '<path d="M12 10c-5-3-3-8 0-8s5 5 0 8Zm2 1c3-5 8-3 8 0s-5 5-8 0Zm-2 2c5 3 3 8 0 8s-5-5 0-8Zm-2-2c-3 5-8 3-8 0s5-5 8 0Z"/><circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none"/>'],
+    sad: ['#c5c4ff', '<path d="M5.5 14a3.5 3.5 0 0 1-.5-7 5.5 5.5 0 0 1 10.5-.5 3.8 3.8 0 1 1 3 7.5Zm2 3-1 3m6-3-1 3m6-3-1 3"/>'],
+    passionless: ['#ffd391', '<path d="M12 3c.5 3-3.5 4.2-3.5 7a3.5 3.5 0 0 0 7 0c0-1.7-.8-2.9-2-3.7M11.5 13.5v2M8.5 16h7v5h-7zm-2 5h11"/>'],
+};
+function moodIcon(key) {
+    const [ink, paths] = MOOD_ICONS[key] || MOOD_ICONS.distracted;
+    return `<svg class="mood-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" style="color:${ink}">${paths}</svg>`;
+}
 const MoodState = {
     dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
     today() { const s = store.get('hasanat.mood.v1', null); return s && s.day === this.dayKey() ? s.mood : null; },

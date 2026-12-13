@@ -1,6 +1,6 @@
 'use strict';
 /* صدقة يومية — service worker */
-const VERSION = 'sadqa-v1.1.47';
+const VERSION = 'sadqa-v1.1.48';
 const SHELL = 'sadqa-shell-' + VERSION;
 const RUNTIME = 'sadqa-data-' + VERSION; // versioned: old content JSONs can no longer pin a device
 const AUDIO = 'hasanat-audio-v1';        // NOT versioned on purpose: keeps the user's downloaded surahs

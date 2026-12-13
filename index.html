@@ -6,7 +6,7 @@
 <title>صدقة يومية</title>
 <meta name="description" content="مواقيت الصلاة والأذكار والمصحف والسور الصوتية، يعمل بالكامل بدون إنترنت بعد أول تحميل">
 <meta name="theme-color" content="#0c1410">
-<meta name="app-version" content="1.1.47">
+<meta name="app-version" content="1.1.48">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png?v=2">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=1.1.47">
+<link rel="stylesheet" href="styles.css?v=1.1.48">
 <style>
 #open-week {
     box-sizing: border-box; inline-size: min(23rem, calc(100% - 2rem)); max-block-size: calc(100% - 2rem);
@@ -105,6 +105,9 @@ div.app .top-banner { font-size: clamp(1.58rem, 6vw, 1.7rem) !important; }
 .mood-reading .mood-audio { margin: .9rem 0 .6rem; padding: .8rem; background: #10231b; border: 1px solid #314a3d; border-radius: 1rem; }
 .mood-reading .mood-audio .note { margin: .3rem 0 .55rem; }
 .mood-reading .mood-audio .note:empty { display: none; }
+.mood-card .mi { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: #10261d; border: 1px solid #456456; }
+.mood-symbol { display: block; width: 1.62rem; height: 1.62rem; flex: none; }
+.mood-reading-title { display: flex; align-items: center; gap: .5rem; }
 </style>
 </head>
 <body>
@@ -119,6 +122,6 @@ div.app .top-banner { font-size: clamp(1.58rem, 6vw, 1.7rem) !important; }
     <p id="open-week-next" class="week-next"></p>
     <form method="dialog"><button autofocus>كمّل يومك</button></form>
 </dialog>
-<script src="app.js?v=1.1.47" defer></script>
+<script src="app.js?v=1.1.48" defer></script>
 </body>
 </html>
