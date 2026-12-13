@@ -8,7 +8,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const $ = (sel) => document.querySelector(sel);
 const root = document.getElementById('root');
-const APP_V = '1.1.44'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
+const APP_V = '1.1.45'; // must match VERSION in sw.js — shown on home so a device can say which build it runs
 
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -31,6 +31,10 @@ const DayKey = {
     isAfter(a, b) { const ca = this.canon(a), cb = this.canon(b); return !!ca && !!cb && ca > cb; },
 };
 const CH_GOALS = { istighfar: 100, tasbih: 100, tahlil: 100, salawat: 1 };
+/* Omar (13 Dec): a counter never shows a single day. Anyone who has completed a challenge
+   starts its streak at two days, and the open counter starts at two as well. The credit is a
+   starting balance only: it is not a dated completion and it is not a recovered day. */
+const STREAK_MIN = 2;
 const dayWord = (n) => (n === 1 ? 'يوم' : n === 2 ? 'يومين' : n <= 10 ? 'أيام' : 'يومًا');
 
 const Streaks = {
@@ -41,16 +45,17 @@ const Streaks = {
         const r = this.rec(k);
         if (!r || !r.lastDay) return 0;
         const t = DayKey.today();
-        return (DayKey.same(r.lastDay, t) || DayKey.same(r.lastDay, DayKey.shift(t, -1))) ? (r.streak || 0) : 0;
+        const n = (DayKey.same(r.lastDay, t) || DayKey.same(r.lastDay, DayKey.shift(t, -1))) ? (r.streak || 0) : 0;
+        return n > 0 ? Math.max(n, STREAK_MIN) : 0;
     },
-    best(k) { const r = this.rec(k); return r ? (r.best || 0) : 0; },
+    best(k) { const r = this.rec(k); const b = r ? (r.best || 0) : 0; return b > 0 ? Math.max(b, STREAK_MIN) : 0; },
     recovered(k) { const r = this.rec(k); return r ? (r.recovered || 0) : 0; },
     /* finishing challenge k today: tapping again the same day changes nothing, yesterday adds one, an older day restarts at 1 */
     hit(k) {
         const t = DayKey.today(), all = this.all();
         const r = (all[k] && typeof all[k] === 'object') ? all[k] : { lastDay: '', streak: 0, best: 0 };
         if (!DayKey.same(r.lastDay, t)) {
-            r.streak = DayKey.same(r.lastDay, DayKey.shift(t, -1)) ? (r.streak || 0) + 1 : 1;
+            r.streak = Math.max(DayKey.same(r.lastDay, DayKey.shift(t, -1)) ? (r.streak || 0) + 1 : 1, STREAK_MIN);
             r.lastDay = t;
         }
         r.best = Math.max(r.best || 0, r.streak || 0);
@@ -99,7 +104,11 @@ const DayStreak = {
 };
 
 /* App-open streak: the days in a row the app was opened, whatever was done inside.
-   Counted once per day at boot, and it is what the garden grows on now. */
+   Counted once per day at boot, and it is what the garden grows on now.
+   Omar (13 Dec): anyone who opens the app starts at two days, never one, and a saved
+   higher number always wins. This is only the open counter: it is not a recovered
+   date and it never touches the per-challenge streaks. */
+const OPEN_MIN = STREAK_MIN;
 const AppStreak = {
     KEY: 'hasanat.openstreak.v1',
     get() { const v = store.get(this.KEY, null); return (v && typeof v === 'object') ? v : { lastDay: '', streak: 0, best: 0 }; },
@@ -107,13 +116,14 @@ const AppStreak = {
         const s = this.get();
         if (!s.lastDay) return 0;
         const t = DayKey.today();
-        return (DayKey.same(s.lastDay, t) || DayKey.same(s.lastDay, DayKey.shift(t, -1))) ? (s.streak || 0) : 0;
+        const n = (DayKey.same(s.lastDay, t) || DayKey.same(s.lastDay, DayKey.shift(t, -1))) ? (s.streak || 0) : 0;
+        return n > 0 ? Math.max(n, OPEN_MIN) : 0;
     },
     /* called once at boot: the first open of a day adds it, later opens the same day change nothing */
     open() {
         const t = DayKey.today(), s = this.get();
         if (DayKey.same(s.lastDay, t)) return s;
-        const streak = DayKey.same(s.lastDay, DayKey.shift(t, -1)) ? (s.streak || 0) + 1 : 1;
+        const streak = Math.max(DayKey.same(s.lastDay, DayKey.shift(t, -1)) ? (s.streak || 0) + 1 : 1, OPEN_MIN);
         const rec = { lastDay: t, streak, best: Math.max(s.best || 0, streak) };
         store.set(this.KEY, rec);
         return rec;
@@ -1773,6 +1783,16 @@ window.Updater = Updater;
     Streaks.recover();
     AppStreak.recover();
     AppStreak.open();
+    /* the app can sit open in the background overnight: coming back on a later day counts that day too */
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        if (DayKey.same(AppStreak.get().lastDay, DayKey.today())) return;
+        AppStreak.open();
+        const num = document.querySelector('.open-streak-num');
+        if (num) num.textContent = ar(AppStreak.live());
+        const [v] = route();
+        if (v === '' || v === 'garden' || v === 'challenge') render();
+    });
     const m = MoodState.today();
     if (m) document.documentElement.dataset.mood = m;
     if (!m && !location.hash) location.hash = '#/mood';
